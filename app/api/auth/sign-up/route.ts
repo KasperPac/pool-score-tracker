@@ -1,0 +1,31 @@
+import { createPlayer } from "@/lib/accounts";
+import { see, formText, setSessionCookie } from "@/lib/auth-response";
+import { db } from "@/lib/db";
+import { isSameOrigin } from "@/lib/origin";
+import { createSession } from "@/lib/session";
+import { EMAIL_MAX, NAME_MAX, PASSWORD_MAX, validateSignUp } from "@/lib/validate";
+
+export async function POST(request: Request) {
+  if (!isSameOrigin(request)) return new Response("Forbidden", { status: 403 });
+  const form = await request.formData();
+  const name = formText(form, "name", NAME_MAX + 1);
+  const email = formText(form, "email", EMAIL_MAX + 1);
+  // One more than the longest allowed, so an over-long password is refused rather than quietly cut short.
+  const password = formText(form, "password", PASSWORD_MAX + 1);
+
+  const problems: string[] = validateSignUp({ name, email, password });
+  let playerId: string | null = null;
+  if (problems.length === 0) {
+    playerId = await createPlayer(db(), { name, email, password });
+    if (!playerId) problems.push("email-taken");
+  }
+  if (!playerId) {
+    const back = new URLSearchParams({ error: problems.join(","), name, email });
+    return see(request, `/sign-up?${back}`);
+  }
+
+  const session = await createSession(db(), playerId);
+  const response = see(request, "/rivalries");
+  setSessionCookie(response, request, session.token, session.expires);
+  return response;
+}

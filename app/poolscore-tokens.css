@@ -1,0 +1,99 @@
+/* Pool Score Tracker design tokens, v1 (direction B, Two sides). KAS-1550, 20 Dec 2026.
+   The one source for colour, type, spacing, size and motion. Load this file; never retype a value.
+   Components use the semantic names (--color-*, --text-*, --space-*, --size-*), never a raw hex. */
+:root {
+  color-scheme: dark;
+
+  /* Colour: ground and surfaces */
+  --color-bg: #131619;            /* page ground: dark slate, not pure black */
+  --color-surface: #1D2126;       /* sheet, winner buttons, notices */
+  --color-surface-raised: #262B31;/* hover and pressed on a surface */
+  --color-scrim: rgb(7 8 10 / 0.72); /* behind the sheet */
+
+  /* Colour: text and lines */
+  --color-ink: #F3F1EB;           /* main text, leading numbers: chalk, not pure white */
+  --color-ink-muted: #A7AEB6;     /* labels, details, the trailing number */
+  --color-line: #2F353C;          /* dividers and the centre line (decoration only) */
+  --color-line-control: #6B7580;  /* the edge of anything you can tap or type in (3:1 or better) */
+
+  /* Colour: actions and selection (no hue: chalk on slate) */
+  --color-action: #F3F1EB;
+  --color-on-action: #131619;
+  --color-focus: #F3F1EB;
+
+  /* Colour: the two players. Marks only (see rule C3). Never text, fills, borders or meaning. */
+  --color-player-1: #E5484D;      /* the player who started the rivalry: reds */
+  --color-player-2: #F2C230;      /* the player who joined: yellows */
+  --color-player-ring: #131619;   /* ring round every mark, so it holds on light surfaces */
+
+  /* Type */
+  --font-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-score: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --text-detail: 0.9375rem;       /* 15px: the smallest text anywhere */
+  --text-body: 1.0625rem;         /* 17px */
+  --text-lead: 1.125rem;          /* 18px: the state line, names over the score */
+  --text-title: 1.25rem;          /* 20px: sheet title, winner buttons */
+  --text-count: 1.625rem;         /* 26px: numbers in score rows */
+  --text-score: min(8.5rem, 36vw); /* 136px: the two big numbers, phone; shrinks on screens under 375px */
+  --text-score-wide: 15rem;       /* 240px: the two big numbers, wide screens */
+  --text-score-long: min(6rem, 26vw); /* 96px: phone, once either score reaches 100 */
+  --leading-tight: 1.2;
+  --leading-body: 1.4;
+  --leading-score: 0.95;
+
+  /* Space (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 2.5rem;
+  --space-8: 4rem;
+  --space-page: 1rem;             /* page edge, phone */
+  --space-page-wide: 4rem;        /* page edge, wide screens */
+
+  /* Sizes */
+  --size-tap: 2.75rem;            /* 44px: the least any tap target may be */
+  --size-chip: 3rem;              /* 48px: chips, text links in lists */
+  --size-row: 3.5rem;             /* 56px: list rows, the top bar */
+  --size-button: 3.75rem;         /* 60px: the main button */
+  --size-winner: 4.75rem;         /* 76px: "I won" / "Sam won" */
+  --size-mark: 1rem;              /* 16px: player mark beside a name or on a button */
+  --size-mark-small: 0.75rem;     /* 12px: player mark in the games list */
+  --size-column: 35.25rem;        /* 564px: the widest one column of content gets */
+  --size-gap-columns: 7rem;       /* 112px: between the two desktop columns */
+  --size-form: 27.5rem;           /* 440px: sign-in, invite, join, notices */
+  --size-dialog: 32.5rem;         /* 520px: the log-a-game sheet on wide screens */
+  --breakpoint-wide: 62.5rem;     /* 1000px. For reference: media queries can't read a variable. */
+
+  /* Shape */
+  --radius-control: 0.625rem;     /* 10px: chips, fields, switch */
+  --radius-button: 0.75rem;       /* 12px: buttons, notices */
+  --radius-sheet: 1.125rem;       /* 18px: top corners of the sheet */
+  --radius-round: 50%;
+  --border-control: 1px;
+  --border-focus: 3px;
+
+  /* Motion */
+  --motion-fast: 120ms;           /* press, hover */
+  --motion-sheet: 220ms;          /* the sheet and the notice arriving */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --toast-duration: 8000ms;       /* how long "Game saved. Undo" stays */
+}
+
+@media (min-width: 62.5rem) {
+  :root {
+    --text-score: var(--text-score-wide);
+    --space-page: var(--space-page-wide);
+    --size-row: 3.75rem;          /* 60px rows on wide screens */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-sheet: 0ms; }
+}
