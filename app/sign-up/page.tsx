@@ -1,16 +1,19 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Field } from "@/components/field";
 import { TopBar } from "@/components/top-bar";
 import { currentPlayer } from "@/lib/auth";
+import { FORM_ECHO_COOKIE, readFormEcho } from "@/lib/auth-response";
 import { PASSWORD_MAX, PASSWORD_MIN, safeNextPath } from "@/lib/validate";
 
 export const metadata = { title: "Create your account · Pool Score Tracker" };
 
-type Search = Promise<{ error?: string; name?: string; email?: string; next?: string }>;
+type Search = Promise<{ error?: string; next?: string }>;
 
 export default async function SignUpPage({ searchParams }: { searchParams: Search }) {
-  const { error = "", name, email, next: rawNext } = await searchParams;
+  const { error = "", next: rawNext } = await searchParams;
+  const { name, email } = readFormEcho((await cookies()).get(FORM_ECHO_COOKIE)?.value);
   const next = safeNextPath(rawNext);
   if (await currentPlayer()) redirect(next ?? "/rivalries");
   const problems = new Set(error.split(","));
@@ -34,7 +37,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Searc
         <div className="form">
           <h1>Create your account</h1>
           <p className="lede">Keep score against a mate, at any pub.</p>
-          <form method="post" action="/api/auth/sign-up">
+          <form method="post" action="/api/auth/sign-up" noValidate>
             {next ? <input type="hidden" name="next" value={next} /> : null}
             <Field id="name" label="Your name" type="text" autoComplete="name" defaultValue={name} hint="Your rival sees this name." error={nameError} focus={!!nameError} />
             <Field id="email" label="Email" type="email" autoComplete="email" defaultValue={email} error={emailError} focus={!nameError && !!emailError} />

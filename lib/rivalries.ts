@@ -60,8 +60,9 @@ function newToken(): string {
 }
 
 /**
- * Replaces the rivalry's unused invite with a fresh one and returns its link secret. Only a hash is stored,
- * so a link can't be read back later: opening the invite page again makes a new link and ends the old unused one.
+ * Makes a new invite for the rivalry and returns its link secret. Only a hash is stored, so a link can't be
+ * read back later: opening the invite page again makes another link, and every link already sent keeps working
+ * until the rival joins (then joinByInvite marks the rest used).
  * Null unless the viewer started the rivalry and the rival hasn't joined.
  */
 export async function issueInvite(db: Db, viewerId: string, rivalryId: string): Promise<string | null> {
@@ -71,7 +72,6 @@ export async function issueInvite(db: Db, viewerId: string, rivalryId: string): 
     [viewerId, rivalryId],
   );
   if (rows.length === 0) return null;
-  await db.query(`delete from invites where rivalry_id = $1 and used_by is null`, [rivalryId]);
   const token = newToken();
   await db.query(`insert into invites (rivalry_id, token_hash, created_by) values ($1, $2, $3)`, [rivalryId, hashToken(token), viewerId]);
   return token;
@@ -135,5 +135,8 @@ export async function joinByInvite(db: Db, viewerId: string, token: string): Pro
      update rivalries r set player_2_id = $2 from claimed where r.id = claimed.rivalry_id returning r.id`,
     [hashToken(token), viewerId],
   );
-  return rows[0]?.id ?? null;
+  const rivalryId = rows[0]?.id ?? null;
+  // The seat is taken: any other link sent for this rivalry is used too, so it says so rather than "can't find".
+  if (rivalryId) await db.query(`update invites set used_by = $2, used_at = now() where rivalry_id = $1 and used_by is null`, [rivalryId, viewerId]);
+  return rivalryId;
 }

@@ -1,5 +1,5 @@
 import { checkCredentials } from "@/lib/accounts";
-import { see, formText, setSessionCookie } from "@/lib/auth-response";
+import { see, formText, setFormEcho, setSessionCookie } from "@/lib/auth-response";
 import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/origin";
 import { createSession } from "@/lib/session";
@@ -14,9 +14,11 @@ export async function POST(request: Request) {
 
   const playerId = password.length > PASSWORD_MAX ? null : await checkCredentials(db(), normaliseEmail(email), password);
   if (!playerId) {
-    const back = new URLSearchParams({ error: "mismatch", email });
+    const back = new URLSearchParams({ error: "mismatch" });
     if (next) back.set("next", next);
-    return see(request, `/sign-in?${back}`);
+    const response = see(request, `/sign-in?${back}`);
+    setFormEcho(response, request, "/sign-in", { email });
+    return response;
   }
 
   const session = await createSession(db(), playerId);
