@@ -120,23 +120,27 @@ export async function lookupInvite(db: Db, viewerId: string | null, token: strin
 }
 
 /**
- * Joins the viewer to the invite's rivalry as the second player. One statement, so two people opening the same
- * link at once can't both get in: the invite is marked used only if it was unused and the seat was empty.
+ * Joins the viewer to the invite's rivalry as the second player. One statement: it first locks the rivalry row
+ * (only while the seat is empty and the invite unused), then takes the seat and marks every open link of that
+ * rivalry used. Two people joining by two different links at once both queue on the rivalry lock; PostgreSQL
+ * re-checks the empty seat once the first commits, so the second gets nothing.
  * Returns the rivalry id, or null when nothing changed (used, unknown, or the viewer started it).
  */
 export async function joinByInvite(db: Db, viewerId: string, token: string): Promise<string | null> {
   const { rows } = await db.query<{ id: string }>(
-    `with claimed as (
-       update invites i set used_by = $2, used_at = now()
-        where i.token_hash = $1 and i.used_by is null
-          and exists (select 1 from rivalries r where r.id = i.rivalry_id and r.player_2_id is null and r.player_1_id <> $2)
-        returning i.rivalry_id
+    `with locked as (
+       select r.id from invites i join rivalries r on r.id = i.rivalry_id
+        where i.token_hash = $1 and i.used_by is null and r.player_2_id is null and r.player_1_id <> $2
+          for update of r
+     ),
+     claimed as (
+       update invites set used_by = $2, used_at = now()
+        where used_by is null and rivalry_id in (select id from locked)
+        returning rivalry_id
      )
-     update rivalries r set player_2_id = $2 from claimed where r.id = claimed.rivalry_id returning r.id`,
+     update rivalries r set player_2_id = $2 from locked where r.id = locked.id
+       and exists (select 1 from claimed) returning r.id`,
     [hashToken(token), viewerId],
   );
-  const rivalryId = rows[0]?.id ?? null;
-  // The seat is taken: any other link sent for this rivalry is used too, so it says so rather than "can't find".
-  if (rivalryId) await db.query(`update invites set used_by = $2, used_at = now() where rivalry_id = $1 and used_by is null`, [rivalryId, viewerId]);
-  return rivalryId;
+  return rows[0]?.id ?? null;
 }
