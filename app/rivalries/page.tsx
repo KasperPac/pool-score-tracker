@@ -25,15 +25,24 @@ export default async function RivalriesPage() {
         ) : (
           <div className="form">
             <h1>Your rivalries</h1>
-            <ul>
+            <ul className="list">
               {rivalries.map((rivalry) => (
                 <li key={rivalry.id}>
-                  <Link className="link" href={`/rivalries/${rivalry.id}`}>
-                    {`You v ${rivalry.rivalName}`}
+                  <Link href={`/rivalries/${rivalry.id}`}>
+                    <div>
+                      <b>{`You v ${rivalry.rivalName}`}</b>
+                      {rivalry.rivalJoined ? null : <small>{`${rivalry.rivalName} hasn’t joined yet`}</small>}
+                    </div>
+                    <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M7.5 4l6 6-6 6" />
+                    </svg>
                   </Link>
                 </li>
               ))}
             </ul>
+            <Link className="btn" href="/rivalries/new">
+              Start a rivalry
+            </Link>
           </div>
         )}
       </main>

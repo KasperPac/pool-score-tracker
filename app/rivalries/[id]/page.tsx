@@ -15,13 +15,18 @@ export default async function RivalryPage({ params }: { params: Promise<{ id: st
   // The rivalry page itself is built in a later part; until then a player in the rivalry sees the same plain page.
   return (
     <>
-      <TopBar action={{ href: "/account", label: "Account" }} />
+      <TopBar
+        back={rivalry ? { href: "/rivalries", label: "Rivalries" } : undefined}
+        title={rivalry ? `You v ${rivalry.rivalName}` : undefined}
+        action={rivalry && !rivalry.rivalJoined && rivalry.viewerSeat === 1 ? { href: `/rivalries/${id}/invite`, label: "Invite" } : { href: "/account", label: "Account" }}
+      />
       <main className="wrap">
         <div className="panel">
           {rivalry ? (
             <>
-              <h1>Rivalry</h1>
-              <p>This page is coming soon.</p>
+              <h1>{`You v ${rivalry.rivalName}`}</h1>
+              {rivalry.rivalJoined ? null : <p>{`${rivalry.rivalName} hasn’t joined yet. You can log games now; ${rivalry.rivalName} sees them after joining.`}</p>}
+              <p>Logging games is coming soon.</p>
             </>
           ) : (
             <>

@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
 import type { Db } from "./db";
-import { isUuid } from "./validate";
+import { hashToken } from "./session";
+import { isUuid, NAME_MAX } from "./validate";
 
 export interface Rivalry {
   id: string;
@@ -20,7 +22,10 @@ interface RivalryRow {
 // Every read of rivalry data goes through a function here that takes the viewer's id; later parts
 // (games, venues, scores) add their queries to this file and keep the same shape.
 const VISIBLE = `(r.player_1_id = $1 or r.player_2_id = $1)`;
-const COLUMNS = `r.id, r.rival_name, r.player_2_id, case when r.player_1_id = $1 then 1 else 2 end as viewer_seat`;
+// The rival is shown by their own account name once they have joined; until then, by the name typed when the rivalry was started.
+const COLUMNS = `r.id, r.player_2_id, case when r.player_1_id = $1 then 1 else 2 end as viewer_seat,
+  case when r.player_1_id = $1 then coalesce(p2.name, r.rival_name) else p1.name end as rival_name`;
+const FROM = `rivalries r join players p1 on p1.id = r.player_1_id left join players p2 on p2.id = r.player_2_id`;
 
 function toRivalry(row: RivalryRow): Rivalry {
   return { id: row.id, rivalName: row.rival_name, rivalJoined: row.player_2_id !== null, viewerSeat: row.viewer_seat };
@@ -28,7 +33,7 @@ function toRivalry(row: RivalryRow): Rivalry {
 
 export async function listRivalries(db: Db, viewerId: string): Promise<Rivalry[]> {
   const { rows } = await db.query<RivalryRow>(
-    `select ${COLUMNS} from rivalries r where ${VISIBLE} order by r.created_at desc`,
+    `select ${COLUMNS} from ${FROM} where ${VISIBLE} order by r.created_at desc`,
     [viewerId],
   );
   return rows.map(toRivalry);
@@ -38,8 +43,97 @@ export async function listRivalries(db: Db, viewerId: string): Promise<Rivalry[]
 export async function getRivalry(db: Db, viewerId: string, rivalryId: string): Promise<Rivalry | null> {
   if (!isUuid(rivalryId)) return null;
   const { rows } = await db.query<RivalryRow>(
-    `select ${COLUMNS} from rivalries r where r.id = $2 and ${VISIBLE}`,
+    `select ${COLUMNS} from ${FROM} where r.id = $2 and ${VISIBLE}`,
     [viewerId, rivalryId],
   );
   return rows[0] ? toRivalry(rows[0]) : null;
+}
+
+/** The typed rival's name, trimmed and with runs of spaces made one; null when empty or too long. */
+export function cleanRivalName(value: string): string | null {
+  const name = value.trim().replace(/\s+/g, " ");
+  return name.length > 0 && name.length <= NAME_MAX ? name : null;
+}
+
+function newToken(): string {
+  return randomBytes(16).toString("base64url");
+}
+
+/**
+ * Replaces the rivalry's unused invite with a fresh one and returns its link secret. Only a hash is stored,
+ * so a link can't be read back later: opening the invite page again makes a new link and ends the old unused one.
+ * Null unless the viewer started the rivalry and the rival hasn't joined.
+ */
+export async function issueInvite(db: Db, viewerId: string, rivalryId: string): Promise<string | null> {
+  if (!isUuid(rivalryId)) return null;
+  const { rows } = await db.query(
+    `select 1 from rivalries where id = $2 and player_1_id = $1 and player_2_id is null`,
+    [viewerId, rivalryId],
+  );
+  if (rows.length === 0) return null;
+  await db.query(`delete from invites where rivalry_id = $1 and used_by is null`, [rivalryId]);
+  const token = newToken();
+  await db.query(`insert into invites (rivalry_id, token_hash, created_by) values ($1, $2, $3)`, [rivalryId, hashToken(token), viewerId]);
+  return token;
+}
+
+/** True when this link secret is the live (unused) invite of a rivalry the viewer started. */
+export async function isLiveInviteOf(db: Db, viewerId: string, rivalryId: string, token: string): Promise<boolean> {
+  if (!isUuid(rivalryId)) return false;
+  const { rows } = await db.query(
+    `select 1 from invites i join rivalries r on r.id = i.rivalry_id
+      where i.token_hash = $1 and i.rivalry_id = $2 and i.used_by is null and r.player_1_id = $3 and r.player_2_id is null`,
+    [hashToken(token), rivalryId, viewerId],
+  );
+  return rows.length > 0;
+}
+
+export async function startRivalry(db: Db, viewerId: string, rivalName: string): Promise<{ rivalryId: string; token: string } | null> {
+  const name = cleanRivalName(rivalName);
+  if (!name) return null;
+  const { rows } = await db.query<{ id: string }>(
+    `insert into rivalries (player_1_id, rival_name) values ($1, $2) returning id`,
+    [viewerId, name],
+  );
+  const token = await issueInvite(db, viewerId, rows[0].id);
+  return token ? { rivalryId: rows[0].id, token } : null;
+}
+
+export type InviteLookup =
+  | { state: "unknown" }
+  | { state: "used"; rivalryId: string; usedByViewer: boolean }
+  | { state: "open"; rivalryId: string; inviterId: string; inviterName: string };
+
+/** What a link secret leads to. Nothing about the rivalry beyond the inviter's name, and only while the invite is unused. */
+export async function lookupInvite(db: Db, viewerId: string | null, token: string): Promise<InviteLookup> {
+  if (token.length < 8 || token.length > 64) return { state: "unknown" };
+  const { rows } = await db.query<{ rivalry_id: string; used_by: string | null; inviter_id: string; inviter_name: string }>(
+    `select i.rivalry_id, i.used_by, p.id as inviter_id, p.name as inviter_name
+       from invites i join rivalries r on r.id = i.rivalry_id join players p on p.id = r.player_1_id
+      where i.token_hash = $1`,
+    [hashToken(token)],
+  );
+  const row = rows[0];
+  if (!row) return { state: "unknown" };
+  if (row.used_by) return { state: "used", rivalryId: row.rivalry_id, usedByViewer: viewerId !== null && row.used_by === viewerId };
+  return { state: "open", rivalryId: row.rivalry_id, inviterId: row.inviter_id, inviterName: row.inviter_name };
+}
+
+/**
+ * Joins the viewer to the invite's rivalry as the second player. One statement, so two people opening the same
+ * link at once can't both get in: the invite is marked used only if it was unused and the seat was empty.
+ * Returns the rivalry id, or null when nothing changed (used, unknown, or the viewer started it).
+ */
+export async function joinByInvite(db: Db, viewerId: string, token: string): Promise<string | null> {
+  const { rows } = await db.query<{ id: string }>(
+    `with claimed as (
+       update invites i set used_by = $2, used_at = now()
+        where i.token_hash = $1 and i.used_by is null
+          and exists (select 1 from rivalries r where r.id = i.rivalry_id and r.player_2_id is null and r.player_1_id <> $2)
+        returning i.rivalry_id
+     )
+     update rivalries r set player_2_id = $2 from claimed where r.id = claimed.rivalry_id returning r.id`,
+    [hashToken(token), viewerId],
+  );
+  return rows[0]?.id ?? null;
 }

@@ -1,6 +1,6 @@
 # Pool Score Tracker
 
-Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; this is part 1 (foundation, database, sign-in).
+Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; parts 1 (foundation, database, sign-in) and 2 (rivalries and invite links) are built.
 
 ## Stack, and why
 
@@ -53,8 +53,12 @@ To run the app yourself: set `DATABASE_URL` for a database you can throw away, `
 
 ## Tests
 
-`docs/test-scripts/PST-1.md` is QA's test script for outcome 1, copied unchanged. The steps marked `automated` that this part covers are in `tests/e2e/` (`auth › …`, `access › …`) and `tests/unit/`. Steps for later parts have no test yet.
+`docs/test-scripts/PST-1.md` is QA's test script for outcome 1, copied unchanged. The steps marked `automated` that this part covers are in `tests/e2e/` (`auth › …`, `access › …`, `rivalry › …`, `invite › …`, `separation › …`) and `tests/unit/`. Steps for later parts have no test yet.
 
 ## No ads, no trackers
 
 None, and a test (`tests/unit/design-source.test.ts`) fails if an ad or analytics address, an analytics package or an outside script or stylesheet appears.
+
+## Invite links
+
+An invite's secret is shown once, on the invite page, and only a hash is stored. Opening the invite page again makes a new link and ends the old unused one. A used link stays on record and never adds a third player; two people opening a link at once can't both join (one database statement claims it).

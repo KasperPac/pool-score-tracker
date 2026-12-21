@@ -35,7 +35,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
           </form>
           <p className="note">
             New here?{" "}
-            <Link className="link inline" href="/sign-up">
+            <Link className="link inline" href={next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up"}>
               Create an account
             </Link>
           </p>

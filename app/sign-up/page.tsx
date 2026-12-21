@@ -3,15 +3,16 @@ import { redirect } from "next/navigation";
 import { Field } from "@/components/field";
 import { TopBar } from "@/components/top-bar";
 import { currentPlayer } from "@/lib/auth";
-import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validate";
+import { PASSWORD_MAX, PASSWORD_MIN, safeNextPath } from "@/lib/validate";
 
 export const metadata = { title: "Create your account · Pool Score Tracker" };
 
-type Search = Promise<{ error?: string; name?: string; email?: string }>;
+type Search = Promise<{ error?: string; name?: string; email?: string; next?: string }>;
 
 export default async function SignUpPage({ searchParams }: { searchParams: Search }) {
-  if (await currentPlayer()) redirect("/rivalries");
-  const { error = "", name, email } = await searchParams;
+  const { error = "", name, email, next: rawNext } = await searchParams;
+  const next = safeNextPath(rawNext);
+  if (await currentPlayer()) redirect(next ?? "/rivalries");
   const problems = new Set(error.split(","));
 
   const nameError = problems.has("name-missing") ? "Type your name, so your rival knows who you are." : undefined;
@@ -34,6 +35,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Searc
           <h1>Create your account</h1>
           <p className="lede">Keep score against a mate, at any pub.</p>
           <form method="post" action="/api/auth/sign-up">
+            {next ? <input type="hidden" name="next" value={next} /> : null}
             <Field id="name" label="Your name" type="text" autoComplete="name" defaultValue={name} hint="Your rival sees this name." error={nameError} focus={!!nameError} />
             <Field id="email" label="Email" type="email" autoComplete="email" defaultValue={email} error={emailError} focus={!nameError && !!emailError} />
             <Field id="password" label="Password" type="password" autoComplete="new-password" hint={`At least ${PASSWORD_MIN} characters.`} error={passwordError} focus={!nameError && !emailError && !!passwordError} />
@@ -43,7 +45,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Searc
           </form>
           <p className="note">
             Already have an account?{" "}
-            <Link className="link inline" href="/sign-in">
+            <Link className="link inline" href={next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"}>
               Sign in
             </Link>
           </p>
