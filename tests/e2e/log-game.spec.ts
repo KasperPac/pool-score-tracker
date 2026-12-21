@@ -27,7 +27,7 @@ test.describe("log game", () => {
     expect(html).toContain("Blair hasn’t joined yet. You can log games now; Blair sees them after joining.");
   });
 
-  test("a game logged before the rival joins shows, counts, and the rival sees it after joining", async ({ request, playwright, baseURL }) => {
+  test("2.1a a game logged before the rival joins shows, counts, and the rival sees it after joining", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id, path } = await start(request, "Blair");
 
@@ -53,7 +53,7 @@ test.describe("log game", () => {
     await blair.dispose();
   });
 
-  test("the 8-ball and 9-ball views keep their games apart, each with its own ways of winning", async ({ request }) => {
+  test("7.2 the 8-ball and 9-ball views keep their games apart, each with its own ways of winning", async ({ request }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
     await log(request, id, royal);
@@ -69,7 +69,7 @@ test.describe("log game", () => {
     expect((await log(request, id, { ...royal, gameType: "9-ball", wonBy: "clean_black" })).status()).toBe(400);
   });
 
-  test("a venue typed again with other capitals or spaces is the same venue", async ({ request }) => {
+  test("4.2 a venue typed again with other capitals or spaces is the same venue", async ({ request }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
     for (const typed of ["The Royal", "the royal", "THE ROYAL", "  The Royal  "]) expect((await log(request, id, { ...royal, venueName: typed })).status(), typed).toBe(201);
@@ -79,7 +79,7 @@ test.describe("log game", () => {
     expect(html).toContain("You lead by 4 after 4 games");
   });
 
-  test("a save that is refused says so and nothing appears as logged", async ({ request, playwright, baseURL }) => {
+  test("3.4 14.2 a save that is refused says so and nothing appears as logged", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
     for (const bad of [{ ...royal, wonBy: undefined }, { ...royal, venueName: "   " }, { ...royal, winner: "nobody" }, { ...royal, playedOn: "soon" }]) {
@@ -113,7 +113,7 @@ test.describe("scores", () => {
     ["a", "the royal", "8-ball", "other", "a"],
   ];
 
-  test("the rival's next load shows the game and the new score (check 5), and the numbers match the tally (check 6)", async ({ request, playwright, baseURL }) => {
+  test("5.1 6.1 the rival's next load shows the game and the new score (check 5), and the numbers match the tally (check 6)", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id, path } = await start(request, "Blair");
     const blair = await playwright.request.newContext({ baseURL });
@@ -160,7 +160,7 @@ test.describe("scores", () => {
     await blair.dispose();
   });
 
-  test("the 9-ball score page lists only its own ways, and a game in one view is not in the other", async ({ request }) => {
+  test("7.1 19.10 the 9-ball score page lists only its own ways, and a game in one view is not in the other", async ({ request }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
     await log(request, id, { ...royal, gameType: "9-ball", wonBy: "sank_nine" });
@@ -185,7 +185,7 @@ test.describe("scores", () => {
     expect(all).not.toContain("All 7 games");
   });
 
-  test("a third player gets no numbers from the score page", async ({ request, playwright, baseURL }) => {
+  test("12.1 a third player gets no numbers from the score page", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
     await log(request, id, royal);

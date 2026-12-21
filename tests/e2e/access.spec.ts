@@ -4,7 +4,7 @@ import { createRivalry, signUp, uniqueEmail } from "./helpers";
 const SECRETS = ["Alex QA", "Blair QA", "The Royal", "Kings Cue"];
 
 test.describe("access", () => {
-  test("signed-out visitors are sent to sign in", async ({ request, playwright, baseURL }) => {
+  test("13.1 signed-out visitors are sent to sign in", async ({ request, playwright, baseURL }) => {
     const alexEmail = uniqueEmail("alex");
     await signUp(request, "Alex QA", alexEmail);
     const rivalry = await createRivalry(alexEmail, "Blair QA", "The Royal");
@@ -26,7 +26,7 @@ test.describe("access", () => {
     }
   });
 
-  test("a non-member gets no access and no data", async ({ request, playwright, baseURL }) => {
+  test("12.1 19.15 a non-member gets no access and no data", async ({ request, playwright, baseURL }) => {
     const alexEmail = uniqueEmail("alex");
     await signUp(request, "Alex QA", alexEmail);
     const rivalry = await createRivalry(alexEmail, "Blair QA", "The Royal");

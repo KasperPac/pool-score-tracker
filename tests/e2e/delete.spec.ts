@@ -22,7 +22,7 @@ async function pair(request: APIRequestContext, playwright: { request: { newCont
 }
 
 test.describe("delete", () => {
-  test("undo straight after restores the game", async ({ request, playwright, baseURL }) => {
+  test("10.1 undo straight after restores the game", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const url = `/api/rivalries/${id}/games/${gameId}`;
     expect((await blair.delete(url)).status()).toBe(200);
@@ -36,7 +36,7 @@ test.describe("delete", () => {
     await blair.dispose();
   });
 
-  test("a deleted game leaves every score", async ({ request, playwright, baseURL }) => {
+  test("10.3 a deleted game leaves every score", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     expect((await request.delete(`/api/rivalries/${id}/games/${gameId}`)).status()).toBe(200);
     for (const player of [request, blair]) {
@@ -54,7 +54,7 @@ test.describe("delete", () => {
 });
 
 test.describe("access", () => {
-  test("a non-member can't add, edit or delete", async ({ request, playwright, baseURL }) => {
+  test("12.2 a non-member can't add, edit or delete", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const casey = await playwright.request.newContext({ baseURL });
     await signUp(casey, "Casey QA", uniqueEmail("casey"));

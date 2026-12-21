@@ -21,7 +21,7 @@ async function pair(request: APIRequestContext, playwright: { request: { newCont
 }
 
 test.describe("edit", () => {
-  test("changing the winner moves the win and marks edited by", async ({ request, playwright, baseURL }) => {
+  test("9.1 19.14 changing the winner moves the win and marks edited by", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const edited = await blair.patch(`/api/rivalries/${id}/games/${gameId}`, { data: { ...royal, winner: "me" } });
     expect(edited.status()).toBe(200);
@@ -33,7 +33,7 @@ test.describe("edit", () => {
     await blair.dispose();
   });
 
-  test("changing the venue, type and won-by moves the game", async ({ request, playwright, baseURL }) => {
+  test("9.2 9.3 9.4 changing the venue, type and won-by moves the game", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const edited = await request.patch(`/api/rivalries/${id}/games/${gameId}`, { data: { ...royal, venueName: "Kings Cue", gameType: "9-ball", wonBy: "sank_nine" } });
     expect(edited.status()).toBe(200);
@@ -44,7 +44,7 @@ test.describe("edit", () => {
     await blair.dispose();
   });
 
-  test("a non-member and a bad won-by are refused, and nothing changes", async ({ request, playwright, baseURL }) => {
+  test("7.3 12.2 a non-member and a bad won-by are refused, and nothing changes", async ({ request, playwright, baseURL }) => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const casey = await playwright.request.newContext({ baseURL });
     await signUp(casey, "Casey QA", uniqueEmail("casey"));

@@ -4,7 +4,7 @@ import { isWonByFor, summarySentence, wonByChoices, wonByCodes, wonByListLabel }
 import { cleanVenueName, matchVenue, venueKey } from "../../lib/venues.ts";
 
 describe("the 'won by' choices follow the game type (check 7 wording, KAS-1549)", () => {
-  it("lists Kasper's five for 8-ball, worded for the player who lost", () => {
+  it("7.2 lists Kasper's five for 8-ball, worded for the player who lost", () => {
     expect(wonByChoices("8-ball", "Sam").map((choice) => choice.label)).toEqual([
       "Clean black",
       "Sam potted the black early",
@@ -15,7 +15,7 @@ describe("the 'won by' choices follow the game type (check 7 wording, KAS-1549)"
     expect(wonByChoices("8-ball", "You").map((choice) => choice.label)[3]).toBe("You conceded");
   });
 
-  it("lists 9-ball's own five", () => {
+  it("7.2 19.5 lists 9-ball's own five", () => {
     expect(wonByChoices("9-ball", "Sam").map((choice) => choice.label)).toEqual([
       "Sank the 9-ball",
       "9-ball on the break",
@@ -25,7 +25,7 @@ describe("the 'won by' choices follow the game type (check 7 wording, KAS-1549)"
     ]);
   });
 
-  it("accepts only the codes of its own type", () => {
+  it("7.3 accepts only the codes of its own type", () => {
     expect(wonByCodes("8-ball")).toEqual(["clean_black", "black_potted_early", "foul_on_black", "conceded", "other"]);
     expect(isWonByFor("8-ball", "clean_black")).toBe(true);
     expect(isWonByFor("9-ball", "clean_black")).toBe(false);
@@ -42,7 +42,7 @@ describe("the 'won by' choices follow the game type (check 7 wording, KAS-1549)"
 
 describe("the sentence in the foot of the sheet (I4)", () => {
   const base = { winner: "You", opponent: "Sam", type: "8-ball" as const };
-  it("says what is missing until the game is complete", () => {
+  it("19.4 says what is missing until the game is complete", () => {
     expect(summarySentence({ ...base, venue: "The Royal", wonBy: null })).toEqual({ text: "Pick how it was won.", complete: false });
     expect(summarySentence({ ...base, venue: null, wonBy: null })).toEqual({ text: "Pick where, and how it was won.", complete: false });
     expect(summarySentence({ ...base, venue: "   ", wonBy: "clean_black" })).toEqual({ text: "Pick where, and how it was won.", complete: false });

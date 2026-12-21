@@ -83,7 +83,7 @@ describe("joining by invite (checks 2 and 11, open point O6)", () => {
 });
 
 describe("several rivalries (check 11) and re-issuing a link", () => {
-  it("keeps a player's rivalries separate, each listed once", async () => {
+  it("11.1 keeps a player's rivalries separate, each listed once", async () => {
     const alex = await addPlayer(db, "Alex M");
     const blair = await addPlayer(db, "Blair M");
     const dana = await addPlayer(db, "Dana M");

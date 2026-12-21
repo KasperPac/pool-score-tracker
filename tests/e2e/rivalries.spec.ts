@@ -13,7 +13,7 @@ async function start(request: APIRequestContext, rival: string) {
 }
 
 test.describe("rivalry", () => {
-  test("create asks the rival's name and gives an invite link", async ({ request }) => {
+  test("2.1 19.6 create asks the rival's name and gives an invite link", async ({ request }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
 
     for (const empty of ["", "   "]) {
@@ -33,7 +33,7 @@ test.describe("rivalry", () => {
 });
 
 test.describe("invite", () => {
-  test("new player signs up from the link, accepts and sees the rivalry", async ({ request, playwright, baseURL }) => {
+  test("2.2 2.3 new player signs up from the link, accepts and sees the rivalry", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id, path } = await start(request, "Blair");
 
@@ -58,7 +58,7 @@ test.describe("invite", () => {
     await blair.dispose();
   });
 
-  test("a used link can't add a third player", async ({ request, playwright, baseURL }) => {
+  test("2.5 a used link can't add a third player", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id, path } = await start(request, "Blair");
 
@@ -98,7 +98,7 @@ test.describe("invite", () => {
 });
 
 test.describe("separation", () => {
-  test("a player in one rivalry can't open the other", async ({ request, playwright, baseURL }) => {
+  test("11.3 a player in one rivalry can't open the other", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const one = await start(request, "Blair");
     const two = await start(request, "Dana");

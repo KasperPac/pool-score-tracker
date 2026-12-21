@@ -14,7 +14,7 @@ describe("a game that can't be saved (check 14)", () => {
     expect(calls).toEqual([{ url: "/api/rivalries/r1/games", body: JSON.stringify(payload) }]);
   });
 
-  it("is not saved when the network is offline, and says the connection (O10: no offline queue)", async () => {
+  it("14.1 is not saved when the network is offline, and says the connection (O10: no offline queue)", async () => {
     let attempts = 0;
     const offline = (async () => {
       attempts += 1;
@@ -25,7 +25,7 @@ describe("a game that can't be saved (check 14)", () => {
     expect(NOT_SAVED.offline).toEqual({ bold: "Not saved.", rest: "Check your connection and try again. Your choices are still here." });
   });
 
-  it("is not saved when the server errors, and doesn't blame the connection", async () => {
+  it("14.2 is not saved when the server errors, and doesn't blame the connection", async () => {
     for (const status of [500, 400, 404, 200]) {
       const failing = (async () => new Response("{}", { status })) as unknown as typeof fetch;
       expect(await saveGame("r1", payload, failing), String(status)).toEqual({ ok: false, reason: "server" });

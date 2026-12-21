@@ -18,7 +18,7 @@ async function rivalry(starter: string) {
 }
 
 describe("either player can log a game, before and after the rival joins (checks 2 and 8)", () => {
-  it("logs a game before the rival has joined, then shows it to the rival once they join", async () => {
+  it("2.1a logs a game before the rival has joined, then shows it to the rival once they join", async () => {
     const alex = await addPlayer(db, "Alex L");
     const blair = await addPlayer(db, "Blair L");
     const { rivalryId, token } = await rivalry(alex);
@@ -88,7 +88,7 @@ describe("a player outside the rivalry can't log or read (access rule)", () => {
 });
 
 describe("venues are typed once per rivalry and offered again (check 4)", () => {
-  it("offers a typed venue next time, the last used first", async () => {
+  it("4.1 offers a typed venue next time, the last used first", async () => {
     const alex = await addPlayer(db, "Alex Q");
     const { rivalryId } = await rivalry(alex);
     expect(await listVenues(db, alex, rivalryId)).toEqual([]);
@@ -115,7 +115,7 @@ describe("venues are typed once per rivalry and offered again (check 4)", () => 
     expect(new Set(games.map((row) => row.venueName))).toEqual(new Set(["The Royal"]));
   });
 
-  it("keeps each rivalry's venues to itself", async () => {
+  it("11.2 keeps each rivalry's venues to itself", async () => {
     const alex = await addPlayer(db, "Alex S");
     const one = await rivalry(alex);
     const two = await rivalry(alex);
@@ -240,7 +240,7 @@ describe("either player can edit a game (check 9)", () => {
     expect((await listLatestGames(db, alex, rivalryId, "8-ball", 5))[0]).toMatchObject({ editedBy: "rival", viewerWon: false, loggedBy: "you" });
   });
 
-  it("changes the venue, type, won-by and date", async () => {
+  it("8.1 changes the venue, type, won-by and date", async () => {
     const { alex, rivalryId, gameId } = await pair("ev");
     await editGame(db, alex, rivalryId, gameId, game({ venueName: "Kings Cue", gameType: "9-ball", wonBy: "sank_nine", playedOn: "2026-12-18" }), NOW);
     expect(await getScore(db, alex, rivalryId, "8-ball")).toMatchObject({ games: 0 });

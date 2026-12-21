@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { post, signUp, uniqueEmail } from "./helpers";
 
 test.describe("auth", () => {
-  test("sign up lands on an empty rivalry list", async ({ request }) => {
+  test("1.1 sign up lands on an empty rivalry list", async ({ request }) => {
     const email = uniqueEmail("alex");
     const response = await signUp(request, "Alex QA", email);
     expect(response.status()).toBe(303);
@@ -24,7 +24,7 @@ test.describe("auth", () => {
     expect(account).toContain("Sign out");
   });
 
-  test("sign out clears the session", async ({ request }) => {
+  test("1.2 sign out clears the session", async ({ request }) => {
     const email = uniqueEmail("alex");
     await signUp(request, "Alex QA", email);
     expect((await request.get("/rivalries")).status()).toBe(200);
@@ -55,7 +55,7 @@ test.describe("auth", () => {
     await replay.dispose();
   });
 
-  test("sign in shows own rivalries", async ({ playwright, baseURL }) => {
+  test("1.3 sign in shows own rivalries", async ({ playwright, baseURL }) => {
     const email = uniqueEmail("alex");
     const first = await playwright.request.newContext({ baseURL });
     await signUp(first, "Alex QA", email);
@@ -71,7 +71,7 @@ test.describe("auth", () => {
     await again.dispose();
   });
 
-  test("bad sign-up and sign-in input is refused with a message", async ({ request }) => {
+  test("1.4 bad sign-up and sign-in input is refused with a message", async ({ request }) => {
     const email = uniqueEmail("alex");
     const refused = async (path: string, form: Record<string, string>) => {
       const response = await post(request, path, form);

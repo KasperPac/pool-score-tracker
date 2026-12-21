@@ -46,7 +46,7 @@ async function r1(last: number) {
 }
 
 describe("the score breakdown (check 6)", () => {
-  it("gets the script's numbers from G1 to G6, for each player, as each of them sees them", async () => {
+  it("6.1 gets the script's numbers from G1 to G6, for each player, as each of them sees them", async () => {
     const { a, b, rivalryId } = await r1(6);
 
     const forA = await getBreakdown(db, a, rivalryId, "8-ball");
@@ -72,7 +72,7 @@ describe("the score breakdown (check 6)", () => {
     });
   });
 
-  it("lists all five ways of winning in the sheet's order, zeros included", async () => {
+  it("7.1 lists all five ways of winning in the sheet's order, zeros included", async () => {
     const { a, rivalryId } = await r1(1);
     const breakdown = await getBreakdown(db, a, rivalryId, "8-ball");
     expect(breakdown.wonBy.map((w) => w.code)).toEqual(wonByCodes("8-ball"));
@@ -81,7 +81,7 @@ describe("the score breakdown (check 6)", () => {
 });
 
 describe("8-ball and 9-ball are counted apart (check 7)", () => {
-  it("counts G7 in the 9-ball view only, and G1 to G6 in the 8-ball view only", async () => {
+  it("7.1 counts G7 in the 9-ball view only, and G1 to G6 in the 8-ball view only", async () => {
     const { a, b, rivalryId } = await r1(7);
 
     const eight = await getBreakdown(db, a, rivalryId, "8-ball");
@@ -131,7 +131,7 @@ describe("who can see the numbers (check 12)", () => {
 });
 
 describe("empty, single and 200-game rivalries", () => {
-  it("shows zeros for a rivalry with no games, and the one game for a rivalry with one", async () => {
+  it("6.3 shows zeros for a rivalry with no games, and the one game for a rivalry with one", async () => {
     const { a, rivalryId } = await r1(0);
     expect((await getBreakdown(db, a, rivalryId, "8-ball")).overall).toEqual({ you: 0, rival: 0, games: 0 });
     await logGame(db, a, rivalryId, { winner: "me", gameType: "8-ball", wonBy: "conceded", venueName: "The Royal", playedOn: PLAYED }, NOW);
@@ -140,7 +140,7 @@ describe("empty, single and 200-game rivalries", () => {
     expect(wins(one.wonBy).conceded).toEqual([1, 0]);
   });
 
-  it("counts every game of 200 across venues, every way and both types, with no page-size cut-off", async () => {
+  it("6.3 counts every game of 200 across venues, every way and both types, with no page-size cut-off", async () => {
     const { a, rivalryId } = await r1(0);
     const expected = { "8-ball": { you: 0, rival: 0 }, "9-ball": { you: 0, rival: 0 } };
     const byVenue = new Map<string, [number, number]>();
