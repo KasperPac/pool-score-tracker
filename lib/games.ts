@@ -18,8 +18,14 @@ export interface GameRow {
   gameType: GameType;
   /** True when the viewer won this game. */
   viewerWon: boolean;
+  venueId: string;
   venueName: string;
   wonBy: WonBy;
+  /** "you" when the viewer last edited the game, the rival's name when they did, null when never edited. */
+  editedBy: "you" | "rival" | null;
+  /** Who logged the game, from the viewer's side, and the day. */
+  loggedBy: "you" | "rival";
+  loggedOn: string;
 }
 
 export interface Score {
@@ -45,8 +51,20 @@ export async function listVenues(db: Db, viewerId: string, rivalryId: string): P
 /** The most recent games of one type, newest day first (all of them when `limit` is null); none when the rivalry isn't the viewer's. */
 export async function listLatestGames(db: Db, viewerId: string, rivalryId: string, type: GameType, limit: number | null): Promise<GameRow[]> {
   if (!isUuid(rivalryId)) return [];
-  const { rows } = await db.query<{ id: string; played_on: string; game_type: GameType; viewer_won: boolean; venue_name: string; won_by: WonBy }>(
-    `select g.id, to_char(g.played_on, 'YYYY-MM-DD') as played_on, g.game_type, v.name as venue_name, g.won_by,
+  const { rows } = await db.query<{
+    id: string;
+    played_on: string;
+    game_type: GameType;
+    viewer_won: boolean;
+    venue_id: string;
+    venue_name: string;
+    won_by: WonBy;
+    edited_by: string | null;
+    created_by: string;
+    logged_on: string;
+  }>(
+    `select g.id, to_char(g.played_on, 'YYYY-MM-DD') as played_on, g.game_type, g.venue_id, v.name as venue_name, g.won_by,
+            g.edited_by, g.created_by, to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD') as logged_on,
             (g.winner_seat = case when r.player_1_id = $1 then 1 else 2 end) as viewer_won
        from games g
        join rivalries r on r.id = g.rivalry_id
@@ -56,7 +74,18 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
       limit $4`, // null: no limit
     [viewerId, rivalryId, type, limit],
   );
-  return rows.map((row) => ({ id: row.id, playedOn: row.played_on, gameType: row.game_type, viewerWon: row.viewer_won, venueName: row.venue_name, wonBy: row.won_by }));
+  return rows.map((row) => ({
+    id: row.id,
+    playedOn: row.played_on,
+    gameType: row.game_type,
+    viewerWon: row.viewer_won,
+    venueId: row.venue_id,
+    venueName: row.venue_name,
+    wonBy: row.won_by,
+    editedBy: row.edited_by === null ? null : row.edited_by === viewerId ? "you" : "rival",
+    loggedBy: row.created_by === viewerId ? "you" : "rival",
+    loggedOn: row.logged_on,
+  }));
 }
 
 /** Wins of each side, and games played, in one type of game. */
@@ -85,9 +114,12 @@ export interface NewGame {
   venueName?: unknown;
   /** YYYY-MM-DD. */
   playedOn: unknown;
+  /** Made by the sheet when it opens; a repeat of the same key answers with the game already saved. */
+  saveKey?: unknown;
 }
 
 export type LogGameResult = { ok: true; gameId: string; venueId: string } | { ok: false; problem: "not-found" | "invalid" };
+export type EditGameResult = { ok: true; gameId: string } | { ok: false; problem: "not-found" | "invalid" };
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -104,22 +136,24 @@ export function parsePlayedOn(value: unknown, now: Date = new Date()): string | 
   return value;
 }
 
-/**
- * Logs a game for either player of the rivalry, before or after the rival has joined (winner_seat works with
- * the rival only a typed name). The venue is found or added by name in the rivalry's own list.
- */
-export async function logGame(db: Db, viewerId: string, rivalryId: string, input: NewGame, now: Date = new Date()): Promise<LogGameResult> {
-  const rivalry = await getRivalry(db, viewerId, rivalryId);
-  if (!rivalry) return { ok: false, problem: "not-found" };
+interface Checked {
+  winner: "me" | "rival";
+  type: GameType;
+  wonBy: WonBy;
+  playedOn: string;
+  venueId: string;
+}
 
+/** Checks a game's fields and finds or adds its venue in the rivalry's own list; null when anything is not valid. */
+async function checkGame(db: Db, rivalryId: string, input: NewGame, now: Date): Promise<Checked | null> {
   const winner = input.winner;
   const type = input.gameType;
   const playedOn = parsePlayedOn(input.playedOn, now);
-  if ((winner !== "me" && winner !== "rival") || !isGameType(type) || !isWonByFor(type, input.wonBy) || !playedOn) return { ok: false, problem: "invalid" };
+  if ((winner !== "me" && winner !== "rival") || !isGameType(type) || !isWonByFor(type, input.wonBy) || !playedOn) return null;
 
   let venueId: string | null = null;
   if (typeof input.venueId === "string" && input.venueId) {
-    if (!isUuid(input.venueId)) return { ok: false, problem: "invalid" };
+    if (!isUuid(input.venueId)) return null;
     const { rows } = await db.query<{ id: string }>(`select id from venues where id = $1 and rivalry_id = $2`, [input.venueId, rivalryId]);
     venueId = rows[0]?.id ?? null;
   } else if (typeof input.venueName === "string") {
@@ -133,16 +167,71 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
       venueId = rows[0]?.id ?? null;
     }
   }
-  if (!venueId) return { ok: false, problem: "invalid" };
+  return venueId ? { winner, type, wonBy: input.wonBy, playedOn, venueId } : null;
+}
+
+/**
+ * Logs a game for either player of the rivalry, before or after the rival has joined (winner_seat works with
+ * the rival only a typed name). The venue is found or added by name in the rivalry's own list.
+ * A save key already used by this player for this rivalry answers with that game and stores nothing more.
+ */
+export async function logGame(db: Db, viewerId: string, rivalryId: string, input: NewGame, now: Date = new Date()): Promise<LogGameResult> {
+  const rivalry = await getRivalry(db, viewerId, rivalryId);
+  if (!rivalry) return { ok: false, problem: "not-found" };
+
+  let saveKey: string | null = null;
+  if (input.saveKey !== undefined && input.saveKey !== null) {
+    if (typeof input.saveKey !== "string" || !isUuid(input.saveKey)) return { ok: false, problem: "invalid" };
+    saveKey = input.saveKey;
+    const { rows } = await db.query<{ id: string; venue_id: string; rivalry_id: string }>(
+      `select id, venue_id, rivalry_id from games where created_by = $1 and save_key = $2`,
+      [viewerId, saveKey],
+    );
+    if (rows[0]) return rows[0].rivalry_id === rivalryId ? { ok: true, gameId: rows[0].id, venueId: rows[0].venue_id } : { ok: false, problem: "invalid" };
+  }
+
+  const checked = await checkGame(db, rivalryId, input, now);
+  if (!checked) return { ok: false, problem: "invalid" };
 
   const { rows } = await db.query<{ id: string }>(
-    `insert into games (rivalry_id, played_on, game_type, winner_seat, venue_id, won_by, created_by)
-     select r.id, $3, $4, case when ($5 = 'me') = (r.player_1_id = $1) then 1 else 2 end, $6, $7, $1
+    `insert into games (rivalry_id, played_on, game_type, winner_seat, venue_id, won_by, created_by, save_key)
+     select r.id, $3, $4, case when ($5 = 'me') = (r.player_1_id = $1) then 1 else 2 end, $6, $7, $1, $8
        from rivalries r
       where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)
+     on conflict (created_by, save_key) where save_key is not null do nothing
      returning id`,
-    [viewerId, rivalryId, playedOn, type, winner, venueId, input.wonBy],
+    [viewerId, rivalryId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy, saveKey],
   );
-  if (!rows[0]) return { ok: false, problem: "not-found" };
-  return { ok: true, gameId: rows[0].id, venueId };
+  if (rows[0]) return { ok: true, gameId: rows[0].id, venueId: checked.venueId };
+  // Two copies of one save arrived together and the other got in first: answer with its game.
+  const { rows: same } = await db.query<{ id: string; venue_id: string }>(`select id, venue_id from games where created_by = $1 and save_key = $2 and rivalry_id = $3`, [viewerId, saveKey, rivalryId]);
+  return same[0] ? { ok: true, gameId: same[0].id, venueId: same[0].venue_id } : { ok: false, problem: "not-found" };
+}
+
+/**
+ * Changes a game's winner, venue, type, "won by" and date, for either player of the rivalry. The game then shows
+ * "edited by" the viewer, but only when something really changed. A game that is deleted, or not in this rivalry, is not found.
+ */
+export async function editGame(db: Db, viewerId: string, rivalryId: string, gameId: string, input: NewGame, now: Date = new Date()): Promise<EditGameResult> {
+  if (!isUuid(gameId)) return { ok: false, problem: "not-found" };
+  const rivalry = await getRivalry(db, viewerId, rivalryId);
+  if (!rivalry) return { ok: false, problem: "not-found" };
+  const { rows: existing } = await db.query<{ id: string }>(`select id from games where id = $1 and rivalry_id = $2 and deleted_at is null`, [gameId, rivalryId]);
+  if (!existing[0]) return { ok: false, problem: "not-found" };
+
+  const checked = await checkGame(db, rivalryId, input, now);
+  if (!checked) return { ok: false, problem: "invalid" };
+
+  const { rows } = await db.query<{ id: string }>(
+    `update games g
+        set played_on = $4::date, game_type = $5, winner_seat = n.seat, venue_id = $7, won_by = $8,
+            edited_by = case when (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8) then $1::uuid else g.edited_by end,
+            edited_at = case when (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8) then now() else g.edited_at end
+       from (select r.id, (case when ($6 = 'me') = (r.player_1_id = $1) then 1 else 2 end)::smallint as seat
+               from rivalries r where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)) n
+      where g.id = $3 and g.rivalry_id = n.id and g.deleted_at is null
+      returning g.id`,
+    [viewerId, rivalryId, gameId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy],
+  );
+  return rows[0] ? { ok: true, gameId: rows[0].id } : { ok: false, problem: "not-found" };
 }
