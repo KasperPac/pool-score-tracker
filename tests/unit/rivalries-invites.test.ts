@@ -101,7 +101,7 @@ describe("several rivalries (check 11) and re-issuing a link", () => {
     expect(await getRivalry(db, dana, one.rivalryId)).toBeNull();
   });
 
-  it("issues a new link only to the starter of a rivalry whose rival hasn't joined, and ends the old one", async () => {
+  it("issues a new link only to the starter of a rivalry whose rival hasn't joined, and keeps the old one working", async () => {
     const alex = await addPlayer(db, "Alex I");
     const blair = await addPlayer(db, "Blair I");
     const { rivalryId, token } = (await startRivalry(db, alex, "Blair"))!;
@@ -110,10 +110,23 @@ describe("several rivalries (check 11) and re-issuing a link", () => {
     const fresh = await issueInvite(db, alex, rivalryId);
     expect(fresh).not.toBeNull();
     expect(await isLiveInviteOf(db, alex, rivalryId, fresh!)).toBe(true);
-    expect(await isLiveInviteOf(db, alex, rivalryId, token)).toBe(false);
+    expect(await isLiveInviteOf(db, alex, rivalryId, token)).toBe(true);
+    expect((await lookupInvite(db, null, token)).state).toBe("open");
     expect(await isLiveInviteOf(db, blair, rivalryId, fresh!)).toBe(false);
 
     await joinByInvite(db, blair, fresh!);
     expect(await issueInvite(db, alex, rivalryId)).toBeNull();
+    // The link sent first is now used, not "unknown", and can't add anyone.
+    expect(await lookupInvite(db, null, token)).toMatchObject({ state: "used" });
+    expect(await joinByInvite(db, await addPlayer(db, "Casey I"), token)).toBeNull();
+  });
+
+  it("lets the rival join by the first link after the starter reopened Invite (F1)", async () => {
+    const alex = await addPlayer(db, "Alex Reopen");
+    const blair = await addPlayer(db, "Blair Reopen");
+    const { rivalryId, token: first } = (await startRivalry(db, alex, "Blair"))!;
+    await issueInvite(db, alex, rivalryId);
+    expect((await lookupInvite(db, null, first)).state).toBe("open");
+    expect(await joinByInvite(db, blair, first)).toBe(rivalryId);
   });
 });

@@ -60,8 +60,9 @@ function newToken(): string {
 }
 
 /**
- * Replaces the rivalry's unused invite with a fresh one and returns its link secret. Only a hash is stored,
- * so a link can't be read back later: opening the invite page again makes a new link and ends the old unused one.
+ * Makes a new invite for the rivalry and returns its link secret. Only a hash is stored, so a link can't be
+ * read back later: opening the invite page again makes another link, and every link already sent keeps working
+ * until the rival joins (then joinByInvite marks the rest used).
  * Null unless the viewer started the rivalry and the rival hasn't joined.
  */
 export async function issueInvite(db: Db, viewerId: string, rivalryId: string): Promise<string | null> {
@@ -71,7 +72,6 @@ export async function issueInvite(db: Db, viewerId: string, rivalryId: string): 
     [viewerId, rivalryId],
   );
   if (rows.length === 0) return null;
-  await db.query(`delete from invites where rivalry_id = $1 and used_by is null`, [rivalryId]);
   const token = newToken();
   await db.query(`insert into invites (rivalry_id, token_hash, created_by) values ($1, $2, $3)`, [rivalryId, hashToken(token), viewerId]);
   return token;
@@ -120,19 +120,26 @@ export async function lookupInvite(db: Db, viewerId: string | null, token: strin
 }
 
 /**
- * Joins the viewer to the invite's rivalry as the second player. One statement, so two people opening the same
- * link at once can't both get in: the invite is marked used only if it was unused and the seat was empty.
+ * Joins the viewer to the invite's rivalry as the second player. One statement: it first locks the rivalry row
+ * (only while the seat is empty and the invite unused), then takes the seat and marks every open link of that
+ * rivalry used. Two people joining by two different links at once both queue on the rivalry lock; PostgreSQL
+ * re-checks the empty seat once the first commits, so the second gets nothing.
  * Returns the rivalry id, or null when nothing changed (used, unknown, or the viewer started it).
  */
 export async function joinByInvite(db: Db, viewerId: string, token: string): Promise<string | null> {
   const { rows } = await db.query<{ id: string }>(
-    `with claimed as (
-       update invites i set used_by = $2, used_at = now()
-        where i.token_hash = $1 and i.used_by is null
-          and exists (select 1 from rivalries r where r.id = i.rivalry_id and r.player_2_id is null and r.player_1_id <> $2)
-        returning i.rivalry_id
+    `with locked as (
+       select r.id from invites i join rivalries r on r.id = i.rivalry_id
+        where i.token_hash = $1 and i.used_by is null and r.player_2_id is null and r.player_1_id <> $2
+          for update of r
+     ),
+     claimed as (
+       update invites set used_by = $2, used_at = now()
+        where used_by is null and rivalry_id in (select id from locked)
+        returning rivalry_id
      )
-     update rivalries r set player_2_id = $2 from claimed where r.id = claimed.rivalry_id returning r.id`,
+     update rivalries r set player_2_id = $2 from locked where r.id = locked.id
+       and exists (select 1 from claimed) returning r.id`,
     [hashToken(token), viewerId],
   );
   return rows[0]?.id ?? null;

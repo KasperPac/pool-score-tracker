@@ -1,6 +1,6 @@
 -- Pool Score Tracker, outcome 1: the whole schema (KAS-1562).
 -- Access rule: a player reads and writes only rivalries they are one of the two players of.
--- That rule lives in lib/rivalries.ts (every query takes the player id) and is tested in tests/unit/access.test.ts.
+-- That rule lives in lib/rivalries.ts (every query takes the player id) and is tested in tests/unit/schema-and-access.test.ts.
 
 create table players (
   id uuid primary key default gen_random_uuid(),

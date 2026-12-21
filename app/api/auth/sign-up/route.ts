@@ -1,5 +1,5 @@
 import { createPlayer } from "@/lib/accounts";
-import { see, formText, setSessionCookie } from "@/lib/auth-response";
+import { see, formText, setFormEcho, setSessionCookie } from "@/lib/auth-response";
 import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/origin";
 import { createSession } from "@/lib/session";
@@ -22,9 +22,11 @@ export async function POST(request: Request) {
     if (!playerId) problems.push("email-taken");
   }
   if (!playerId) {
-    const back = new URLSearchParams({ error: problems.join(","), name, email });
+    const back = new URLSearchParams({ error: problems.join(",") });
     if (next) back.set("next", next);
-    return see(request, `/sign-up?${back}`);
+    const response = see(request, `/sign-up?${back}`);
+    setFormEcho(response, request, "/sign-up", { name, email });
+    return response;
   }
 
   const session = await createSession(db(), playerId);
