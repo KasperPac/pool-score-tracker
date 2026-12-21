@@ -101,3 +101,101 @@ test.describe("log game", () => {
     expect(count).toBe(0);
   });
 });
+
+test.describe("scores", () => {
+  const table: [string, string, string, string, string][] = [
+    // winner, venue, type, won by, logged by ("a" or "b")
+    ["a", "The Royal", "8-ball", "clean_black", "a"],
+    ["b", "The Royal", "8-ball", "black_potted_early", "a"],
+    ["a", "Kings Cue", "8-ball", "foul_on_black", "b"],
+    ["a", "The Royal", "8-ball", "clean_black", "b"],
+    ["b", "Kings Cue", "8-ball", "conceded", "a"],
+    ["a", "the royal", "8-ball", "other", "a"],
+  ];
+
+  test("the rival's next load shows the game and the new score (check 5), and the numbers match the tally (check 6)", async ({ request, playwright, baseURL }) => {
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const { id, path } = await start(request, "Blair");
+    const blair = await playwright.request.newContext({ baseURL });
+    await signUp(blair, "Blair QA", uniqueEmail("blair"));
+    await post(blair, `/api${path}`, {});
+
+    const session = { a: request, b: blair };
+    for (const [winner, venueName, gameType, wonBy, by] of table) {
+      const sender = session[by as "a" | "b"];
+      const winnerSeenBySender = winner === by ? "me" : "rival";
+      expect((await log(sender, id, { winner: winnerSeenBySender, gameType, wonBy, venueName, playedOn: royal.playedOn })).status()).toBe(201);
+    }
+
+    // Check 5: A saves G7 (9-ball, B's win); B's very next load of the 9-ball page has it, and nothing is cached.
+    const before = await blair.get(`/rivalries/${id}?type=9-ball`);
+    expect(before.headers()["cache-control"] ?? "").not.toMatch(/s-maxage|max-age=[1-9]/);
+    expect(await before.text()).toContain("No 9-ball games yet.");
+    expect((await log(request, id, { ...royal, venueName: "Kings Cue", winner: "rival", gameType: "9-ball", wonBy: "sank_nine" })).status()).toBe(201);
+    const started = Date.now();
+    const after = await (await blair.get(`/rivalries/${id}?type=9-ball`)).text();
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(after).toContain("You lead by 1 after 1 game");
+    expect(after).toContain("You won");
+
+    // Check 6, on the score page, for each player: the script's G1 to G6 (8-ball view), unchanged by G7.
+    const forB = await (await blair.get(`/rivalries/${id}/score`)).text();
+    expect(forB).toContain("Alex QA leads by 2 after 6 games");
+    for (const heading of ["By venue", "How games were won"]) expect(forB).toContain(heading);
+    const row = (html: string, label: string) => html.match(new RegExp(`data-row="${label}"[^>]*><span class="l[^"]*">(\\d+)</span><span class="lbl">[^<]*</span><span class="r[^"]*">(\\d+)</span>`))?.slice(1).map(Number);
+    expect(row(forB, "The Royal")).toEqual([1, 3]);
+    expect(row(forB, "Kings Cue")).toEqual([1, 1]);
+    expect(row(forB, "Clean black")).toEqual([0, 2]);
+    expect(row(forB, "Black potted early")).toEqual([1, 0]);
+    const forA = await (await request.get(`/rivalries/${id}/score`)).text();
+    expect(row(forA, "The Royal")).toEqual([3, 1]);
+    expect(row(forA, "Clean black")).toEqual([2, 0]);
+    expect(row(forA, "Foul on the black")).toEqual([1, 0]);
+    expect(row(forA, "Other")).toEqual([1, 0]);
+    expect(row(forA, "Conceded")).toEqual([0, 1]);
+    const nineForA = await (await request.get(`/rivalries/${id}/score?type=9-ball`)).text();
+    expect(row(nineForA, "Kings Cue")).toEqual([0, 1]);
+    expect(row(nineForA, "Sank the 9-ball")).toEqual([0, 1]);
+    expect(nineForA).not.toContain('data-row="The Royal"');
+    await blair.dispose();
+  });
+
+  test("the 9-ball score page lists only its own ways, and a game in one view is not in the other", async ({ request }) => {
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const { id } = await start(request, "Blair");
+    await log(request, id, { ...royal, gameType: "9-ball", wonBy: "sank_nine" });
+    const nine = await (await request.get(`/rivalries/${id}/score?type=9-ball`)).text();
+    expect(nine).toContain("Sank the 9-ball");
+    expect(nine).not.toContain("Clean black");
+    const eight = await (await request.get(`/rivalries/${id}/score`)).text();
+    expect(eight).toContain("No games yet.");
+    expect(eight).not.toContain("Sank the 9-ball");
+  });
+
+  test("the page lists the latest five games, and \"All N games\" lists every one", async ({ request }) => {
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const { id } = await start(request, "Blair");
+    for (let i = 0; i < 7; i += 1) await log(request, id, royal);
+    const latest = await (await request.get(`/rivalries/${id}`)).text();
+    expect(latest).toContain("Latest games");
+    expect(latest.match(/class="game mine"/g)).toHaveLength(5);
+    expect(latest).toContain("All 7 games");
+    const all = await (await request.get(`/rivalries/${id}?all=1`)).text();
+    expect(all.match(/class="game mine"/g)).toHaveLength(7);
+    expect(all).not.toContain("All 7 games");
+  });
+
+  test("a third player gets no numbers from the score page", async ({ request, playwright, baseURL }) => {
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const { id } = await start(request, "Blair");
+    await log(request, id, royal);
+    const casey = await playwright.request.newContext({ baseURL });
+    await signUp(casey, "Casey QA", uniqueEmail("casey"));
+    const page = await (await casey.get(`/rivalries/${id}/score`)).text();
+    expect(page).toContain("You don’t have access to this rivalry");
+    expect(page).not.toContain("The Royal");
+    expect(page).not.toContain("Clean black");
+    expect(page).not.toContain("Blair");
+    await casey.dispose();
+  });
+});

@@ -42,8 +42,8 @@ export async function listVenues(db: Db, viewerId: string, rivalryId: string): P
   return rows;
 }
 
-/** The most recent games of one type, newest day first; null when the rivalry isn't the viewer's. */
-export async function listLatestGames(db: Db, viewerId: string, rivalryId: string, type: GameType, limit: number): Promise<GameRow[]> {
+/** The most recent games of one type, newest day first (all of them when `limit` is null); none when the rivalry isn't the viewer's. */
+export async function listLatestGames(db: Db, viewerId: string, rivalryId: string, type: GameType, limit: number | null): Promise<GameRow[]> {
   if (!isUuid(rivalryId)) return [];
   const { rows } = await db.query<{ id: string; played_on: string; game_type: GameType; viewer_won: boolean; venue_name: string; won_by: WonBy }>(
     `select g.id, to_char(g.played_on, 'YYYY-MM-DD') as played_on, g.game_type, v.name as venue_name, g.won_by,
@@ -53,7 +53,7 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
        join venues v on v.id = g.venue_id
       where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3
       order by g.played_on desc, g.created_at desc
-      limit $4`,
+      limit $4`, // null: no limit
     [viewerId, rivalryId, type, limit],
   );
   return rows.map((row) => ({ id: row.id, playedOn: row.played_on, gameType: row.game_type, viewerWon: row.viewer_won, venueName: row.venue_name, wonBy: row.won_by }));

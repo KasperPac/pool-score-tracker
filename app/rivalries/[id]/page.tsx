@@ -1,24 +1,20 @@
 import Link from "next/link";
 import { LogGame } from "@/components/log-game";
+import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
 import { dayLabel, utcDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { isGameType, wonByListLabel, type GameType } from "@/lib/game-options";
-import { getScore, listLatestGames, listVenues, type GameRow } from "@/lib/games";
+import { listLatestGames, listVenues, type GameRow } from "@/lib/games";
 import { getRivalry } from "@/lib/rivalries";
+import { getBreakdown } from "@/lib/scores";
 
 export const metadata = { title: "Pool Score Tracker" };
+// Never cached: a game either player saves is in the other's next load (check 5).
+export const dynamic = "force-dynamic";
 
-const LATEST_GAMES = 25;
-
-function stateLine(type: GameType, rivalName: string, you: number, rival: number): string {
-  const games = you + rival;
-  if (games === 0) return type === "9-ball" ? "No 9-ball games yet." : "No games yet. Tap who won the first one.";
-  const after = `after ${games} ${games === 1 ? "game" : "games"}`;
-  if (you === rival) return `Level ${after}`;
-  return you > rival ? `You lead by ${you - rival} ${after}` : `${rivalName} leads by ${rival - you} ${after}`;
-}
+const LATEST_GAMES = 5;
 
 /** Games in the order they come, with a heading each time the day or the venue changes. */
 function groupGames(games: GameRow[]): { key: string; day: string; venue: string; games: GameRow[] }[] {
@@ -31,9 +27,9 @@ function groupGames(games: GameRow[]): { key: string; day: string; venue: string
   return groups;
 }
 
-export default async function RivalryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string }> }) {
+export default async function RivalryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; all?: string }> }) {
   const { id } = await params;
-  const { type: typeParam } = await searchParams;
+  const { type: typeParam, all } = await searchParams;
   const player = await requirePlayer(`/rivalries/${id}`);
   const rivalry = await getRivalry(db(), player.id, id);
 
@@ -56,18 +52,16 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
   }
 
   const type: GameType = isGameType(typeParam) ? typeParam : "8-ball";
-  const [score, games, venues] = await Promise.all([
-    getScore(db(), player.id, id, type),
-    listLatestGames(db(), player.id, id, type, LATEST_GAMES),
+  const showAll = all === "1";
+  const [breakdown, games, venues] = await Promise.all([
+    getBreakdown(db(), player.id, id, type),
+    listLatestGames(db(), player.id, id, type, showAll ? null : LATEST_GAMES),
     listVenues(db(), player.id, id),
   ]);
   const today = utcDay();
   const mine = rivalry.viewerSeat;
   const theirs = rivalry.viewerSeat === 1 ? 2 : 1;
-  const sides = [
-    { name: "You", seat: mine, count: score.you, behind: score.you < score.rival },
-    { name: rivalry.rivalName, seat: theirs, count: score.rival, behind: score.rival < score.you },
-  ];
+  const score = breakdown.overall;
 
   return (
     <>
@@ -79,27 +73,18 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
       <main className="wrap">
         <div className="desk">
           <div className="col">
-            <nav className="switch" aria-label="Game type">
-              <Link href={`/rivalries/${id}`} aria-current={type === "8-ball"}>
-                8-ball
-              </Link>
-              <Link href={`/rivalries/${id}?type=9-ball`} aria-current={type === "9-ball"}>
-                9-ball
-              </Link>
-            </nav>
-            <section className="hero" aria-label="Score">
-              {sides.map((side) => (
-                <div key={side.seat} className={side.behind ? "side behind" : "side"}>
-                  <span className="nm">
-                    <i className={`mark p${side.seat}`} aria-hidden="true" />
-                    <span>{side.name}</span>
-                  </span>
-                  <span className="num">{side.count}</span>
-                </div>
-              ))}
-            </section>
+            <GameTypeSwitch base={`/rivalries/${id}`} type={type} />
+            <ScoreHero viewerSeat={mine} rivalName={rivalry.rivalName} you={score.you} rival={score.rival} />
             <p className="state">{stateLine(type, rivalry.rivalName, score.you, score.rival)}</p>
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
+            {score.games > 0 ? (
+              <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
+                <span>See the full score</span>
+                <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7.5 4l6 6-6 6" />
+                </svg>
+              </Link>
+            ) : null}
             {rivalry.rivalJoined ? null : (
               <div className="pending">
                 <p>{`${rivalry.rivalName} hasn’t joined yet. You can log games now; ${rivalry.rivalName} sees them after joining.`}</p>
@@ -107,7 +92,7 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
             )}
             {games.length > 0 ? (
               <section className="sec">
-                <h2>Latest games</h2>
+                <h2>{showAll ? "All games" : "Latest games"}</h2>
                 <ul className="games">
                   {groupGames(games).flatMap((group) => [
                     <li key={`${group.key}-day`} className="day">{`${dayLabel(group.day, today)}, ${group.venue}`}</li>,
@@ -124,8 +109,14 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
                     )),
                   ])}
                 </ul>
+                {!showAll && score.games > games.length ? (
+                  <Link className="link" href={`/rivalries/${id}?${type === "9-ball" ? "type=9-ball&" : ""}all=1`}>{`All ${score.games} games`}</Link>
+                ) : null}
               </section>
             ) : null}
+          </div>
+          <div className="col wide-only">
+            <BreakdownSections breakdown={breakdown} />
           </div>
         </div>
       </main>
