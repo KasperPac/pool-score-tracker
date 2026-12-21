@@ -1,6 +1,6 @@
 # Pool Score Tracker
 
-Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; parts 1 (foundation, database, sign-in), 2 (rivalries and invite links) and 3 (logging a game, venues) are built.
+Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; parts 1 (foundation, database, sign-in), 2 (rivalries and invite links), 3 (logging a game, venues) and 4 (scores, the 8-ball and 9-ball views, the all-games list) are built.
 
 ## Stack, and why
 
