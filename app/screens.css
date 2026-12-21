@@ -172,6 +172,6 @@ ul{list-style:none}
 
 /* Date and game-type chips in the log sheet: the browser's own picker sits invisibly over the chip */
 .chip{position:relative}
-.chip:focus-within{outline:var(--border-focus) solid var(--color-focus);outline-offset:calc(var(--border-control)*2)}
+.chip:has(> .native:focus-visible){outline:var(--border-focus) solid var(--color-focus);outline-offset:calc(var(--border-control)*2)}
 .chip .native:focus-visible{outline:none}
 .chip .native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
