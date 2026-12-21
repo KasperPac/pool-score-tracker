@@ -27,6 +27,15 @@ export const NOT_SAVED: Record<FailureReason, { bold: string; rest: string }> = 
   server: { bold: "Not saved.", rest: "Something went wrong on our side. Try again in a moment. Your choices are still here." },
 };
 
+/** The plain words shown when a delete fails. */
+export const NOT_DELETED: Record<FailureReason, { bold: string; rest: string }> = {
+  offline: { bold: "Not deleted.", rest: "Check your connection and try again." },
+  slow: { bold: "Not deleted.", rest: "We didn’t get an answer in time. Try again in a moment." },
+  "signed-out": { bold: "Not deleted.", rest: "You’ve been signed out. Sign in again, then delete the game." },
+  gone: { bold: "Not deleted.", rest: "This game no longer exists. Close this sheet to see the list as it is now." },
+  server: { bold: "Not deleted.", rest: "Something went wrong on our side. Try again in a moment." },
+};
+
 export async function saveGame(rivalryId: string, payload: GamePayload, fetchImpl: typeof fetch = fetch, timeoutMs: number = SAVE_TIMEOUT_MS): Promise<SaveResult> {
   return send(`/api/rivalries/${rivalryId}/games`, "POST", 201, payload, fetchImpl, timeoutMs);
 }
@@ -50,6 +59,30 @@ async function send(url: string, method: "POST" | "PATCH", okStatus: number, pay
     return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 && method === "PATCH" ? "gone" : "server" };
   } catch {
     // No answer at all: our own time-out fired (we can't say why), or the request never left the phone.
+    return { ok: false, reason: controller.signal.aborted ? "slow" : "offline" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Deletes a game. Only a 200 counts as deleted. */
+export async function deleteGameRequest(rivalryId: string, gameId: string, fetchImpl: typeof fetch = fetch, timeoutMs: number = SAVE_TIMEOUT_MS): Promise<SaveResult> {
+  return sendBare(`/api/rivalries/${rivalryId}/games/${gameId}`, "DELETE", fetchImpl, timeoutMs);
+}
+
+/** Brings back the game just deleted. */
+export async function undoDeleteRequest(rivalryId: string, gameId: string, fetchImpl: typeof fetch = fetch, timeoutMs: number = SAVE_TIMEOUT_MS): Promise<SaveResult> {
+  return sendBare(`/api/rivalries/${rivalryId}/games/${gameId}/undo`, "POST", fetchImpl, timeoutMs);
+}
+
+async function sendBare(url: string, method: "POST" | "DELETE", fetchImpl: typeof fetch, timeoutMs: number): Promise<SaveResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, { method, signal: controller.signal });
+    if (response.status === 200) return { ok: true };
+    return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 ? "gone" : "server" };
+  } catch {
     return { ok: false, reason: controller.signal.aborted ? "slow" : "offline" };
   } finally {
     clearTimeout(timer);

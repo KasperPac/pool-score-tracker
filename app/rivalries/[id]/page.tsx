@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
 import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
+import { UndoProvider } from "@/components/undo-bar";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
 import { dayLabel, dayName, utcDay } from "@/lib/dates";
@@ -64,7 +65,7 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
   const score = breakdown.overall;
 
   return (
-    <>
+    <UndoProvider>
       <TopBar
         back={{ href: "/rivalries", label: "Rivalries" }}
         title={`You v ${rivalry.rivalName}`}
@@ -137,6 +138,6 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
           </div>
         </div>
       </main>
-    </>
+    </UndoProvider>
   );
 }

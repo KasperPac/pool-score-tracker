@@ -235,3 +235,31 @@ export async function editGame(db: Db, viewerId: string, rivalryId: string, game
   );
   return rows[0] ? { ok: true, gameId: rows[0].id } : { ok: false, problem: "not-found" };
 }
+
+export type DeleteGameResult = { ok: true } | { ok: false; problem: "not-found" };
+
+/** Deletes a game for either player of the rivalry. The row is kept (deleted_at) so Undo can bring it back; every list and score skips it. */
+export async function deleteGame(db: Db, viewerId: string, rivalryId: string, gameId: string): Promise<DeleteGameResult> {
+  if (!isUuid(gameId) || !isUuid(rivalryId)) return { ok: false, problem: "not-found" };
+  const { rows } = await db.query<{ id: string }>(
+    `update games g set deleted_at = now(), deleted_by = $1
+       from rivalries r
+      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null
+      returning g.id`,
+    [viewerId, rivalryId, gameId],
+  );
+  return rows[0] ? { ok: true } : { ok: false, problem: "not-found" };
+}
+
+/** Brings back a game the viewer deleted, with all its details. A game that isn't deleted, or was deleted by the other player, is not found. */
+export async function undoDeleteGame(db: Db, viewerId: string, rivalryId: string, gameId: string): Promise<DeleteGameResult> {
+  if (!isUuid(gameId) || !isUuid(rivalryId)) return { ok: false, problem: "not-found" };
+  const { rows } = await db.query<{ id: string }>(
+    `update games g set deleted_at = null, deleted_by = null
+       from rivalries r
+      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is not null and g.deleted_by = $1
+      returning g.id`,
+    [viewerId, rivalryId, gameId],
+  );
+  return rows[0] ? { ok: true } : { ok: false, problem: "not-found" };
+}

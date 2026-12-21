@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../../lib/db.ts";
-import { editGame, getScore, listLatestGames, listVenues, logGame, parsePlayedOn } from "../../lib/games.ts";
+import { deleteGame, editGame, getScore, listLatestGames, listVenues, logGame, parsePlayedOn, undoDeleteGame } from "../../lib/games.ts";
 import { joinByInvite, startRivalry } from "../../lib/rivalries.ts";
 import { addPlayer } from "../helpers/pglite.ts";
 
@@ -266,5 +266,54 @@ describe("either player can edit a game (check 9)", () => {
     await db.query(`update games set deleted_at = null, deleted_by = null where id = $1`, [gameId]);
     expect(await getScore(db, alex, rivalryId, "8-ball")).toEqual({ you: 1, rival: 0, games: 1 });
     expect(await editGame(db, alex, rivalryId, "nope", game(), NOW)).toEqual({ ok: false, problem: "not-found" });
+  });
+});
+
+describe("either player can delete a game, and undo it (check 10)", () => {
+  async function pair(label: string) {
+    const alex = await addPlayer(db, `Alex ${label}`);
+    const blair = await addPlayer(db, `Blair ${label}`);
+    const { rivalryId, token } = await rivalry(alex);
+    await joinByInvite(db, blair, token);
+    const first = await logGame(db, alex, rivalryId, game(), NOW);
+    const second = await logGame(db, alex, rivalryId, game({ winner: "rival", venueName: "Kings Cue", wonBy: "other", playedOn: "2026-12-18" }), NOW);
+    if (!first.ok || !second.ok) throw new Error("setup");
+    return { alex, blair, rivalryId, first: first.gameId, second: second.gameId };
+  }
+
+  it("a delete by either player leaves both lists and every score; undo brings the same game back", async () => {
+    const { alex, blair, rivalryId, second } = await pair("d1");
+    const before = await listLatestGames(db, alex, rivalryId, "8-ball", 10);
+    expect(await deleteGame(db, blair, rivalryId, second)).toEqual({ ok: true });
+    for (const viewer of [alex, blair]) {
+      expect((await listLatestGames(db, viewer, rivalryId, "8-ball", 10)).map((row) => row.id)).not.toContain(second);
+      expect(await getScore(db, viewer, rivalryId, "8-ball")).toMatchObject({ games: 1 });
+    }
+    expect((await listVenues(db, alex, rivalryId)).length).toBe(2);
+    expect(await undoDeleteGame(db, blair, rivalryId, second)).toEqual({ ok: true });
+    expect(await listLatestGames(db, alex, rivalryId, "8-ball", 10)).toEqual(before);
+    expect(await getScore(db, blair, rivalryId, "8-ball")).toMatchObject({ games: 2 });
+  });
+
+  it("refuses a second delete, an undo of a game that isn't deleted, and an undo by the other player", async () => {
+    const { alex, blair, rivalryId, first } = await pair("d2");
+    expect(await undoDeleteGame(db, alex, rivalryId, first)).toEqual({ ok: false, problem: "not-found" });
+    expect(await deleteGame(db, alex, rivalryId, first)).toEqual({ ok: true });
+    expect(await deleteGame(db, alex, rivalryId, first)).toEqual({ ok: false, problem: "not-found" });
+    expect(await undoDeleteGame(db, blair, rivalryId, first)).toEqual({ ok: false, problem: "not-found" });
+    expect(await getScore(db, alex, rivalryId, "8-ball")).toMatchObject({ games: 1 });
+  });
+
+  it("a non-member can't delete or undo, and a bad id is not found", async () => {
+    const { alex, rivalryId, first, second } = await pair("d3");
+    const casey = await addPlayer(db, "Casey d3");
+    expect(await deleteGame(db, casey, rivalryId, first)).toEqual({ ok: false, problem: "not-found" });
+    await deleteGame(db, alex, rivalryId, second);
+    expect(await undoDeleteGame(db, casey, rivalryId, second)).toEqual({ ok: false, problem: "not-found" });
+    expect(await getScore(db, alex, rivalryId, "8-ball")).toMatchObject({ games: 1 });
+    expect(await deleteGame(db, alex, rivalryId, "not-an-id")).toEqual({ ok: false, problem: "not-found" });
+    // A game of another rivalry can't be reached through this one.
+    const { rivalryId: other } = await rivalry(alex);
+    expect(await deleteGame(db, alex, other, first)).toEqual({ ok: false, problem: "not-found" });
   });
 });

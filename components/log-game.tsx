@@ -5,9 +5,10 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { createPortal } from "react-dom";
 import { dayLabel, localDay } from "@/lib/dates";
 import { GAME_TYPES, isGameType, summarySentence, wonByChoices, type GameType, type WonBy } from "@/lib/game-options";
-import { NOT_SAVED, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
+import { NOT_DELETED, NOT_SAVED, deleteGameRequest, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
 import { cleanVenueName, matchVenue } from "@/lib/venues";
 import { NoticeIcon } from "./notice-icon";
+import { useUndo } from "./undo-bar";
 
 interface SheetProps {
   mode: "log" | "edit";
@@ -42,6 +43,7 @@ function Caret() {
 /** The sheet for logging a game (spec screen 6) and for editing one (screen 8): the same sheet, filled in. It is mounted only while open. */
 function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, initial, gameId, loggedLine, opener, onClose }: SheetProps) {
   const router = useRouter();
+  const { showDeleted } = useUndo();
   const ids = useId();
   const [winner, setWinner] = useState<Winner>(initial.winner);
   const [type, setType] = useState<GameType>(initial.type);
@@ -52,6 +54,7 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
   const [venueError, setVenueError] = useState(false);
   const [wonBy, setWonBy] = useState<WonBy | null>(initial.wonBy);
   const [saving, setSaving] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [failure, setFailure] = useState<FailureReason | null>(null);
   const [dayError, setDayError] = useState(false);
   // One key for this sheet: every attempt sends it, so a lost answer followed by "Try again" never logs the game twice.
@@ -116,6 +119,7 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
     if (!wonBy) return; // the foot already says "Pick how it was won."
     setSaving(true);
     setFailure(null);
+    setDeleteFailed(false);
     const payload = { winner, gameType: type, wonBy, playedOn: day, ...venue };
     const result = edit && gameId ? await editGameRequest(rivalryId, gameId, payload) : await saveGame(rivalryId, { ...payload, saveKey });
     setSaving(false);
@@ -128,9 +132,25 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
     else router.refresh();
   }
 
+  async function remove() {
+    if (saving || !gameId) return;
+    setSaving(true);
+    setFailure(null);
+    const result = await deleteGameRequest(rivalryId, gameId);
+    setSaving(false);
+    if (!result.ok) {
+      setDeleteFailed(true);
+      setFailure(result.reason);
+      return;
+    }
+    onClose();
+    showDeleted({ rivalryId, gameId });
+    router.refresh();
+  }
+
   const mark = (seat: 1 | 2) => <i className={`mark p${seat}`} aria-hidden="true" />;
   const rivalSeat: 1 | 2 = viewerSeat === 1 ? 2 : 1;
-  const failureText = failure ? NOT_SAVED[failure] : null;
+  const failureText = failure ? (deleteFailed ? NOT_DELETED[failure] : NOT_SAVED[failure]) : null;
 
   return createPortal(
             <div className="scrim" ref={scrim} onKeyDown={(event) => (event.key === "Escape" ? close() : undefined)}>
@@ -274,9 +294,20 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
                         </div>
                       </div>
                     ) : null}
-                    <button type="submit" className="btn" aria-disabled={saving ? true : undefined}>
-                      {failure ? "Try again" : saving ? "Saving…" : edit ? "Save changes" : "Save game"}
-                    </button>
+                    {edit ? (
+                      <div className="pair">
+                        <button type="button" className="btn second" aria-disabled={saving ? true : undefined} onClick={remove}>
+                          Delete game
+                        </button>
+                        <button type="submit" className="btn" aria-disabled={saving ? true : undefined}>
+                          {failure && !deleteFailed ? "Try again" : saving ? "Saving…" : "Save changes"}
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="submit" className="btn" aria-disabled={saving ? true : undefined}>
+                        {failure ? "Try again" : saving ? "Saving…" : "Save game"}
+                      </button>
+                    )}
                   </div>
                 </form>
               </div>
