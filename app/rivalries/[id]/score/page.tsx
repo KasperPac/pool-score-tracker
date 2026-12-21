@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
 import { TopBar } from "@/components/top-bar";
+import { WideRedirect } from "@/components/wide-redirect";
 import { requirePlayer } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isGameType, type GameType } from "@/lib/game-options";
@@ -23,6 +24,7 @@ export default async function ScorePage({ params, searchParams }: { params: Prom
   const breakdown = await getBreakdown(db(), player.id, id, type);
   return (
     <>
+      <WideRedirect to={`/rivalries/${id}${type === "9-ball" ? "?type=9-ball" : ""}`} />
       <TopBar back={{ href: `/rivalries/${id}${type === "9-ball" ? "?type=9-ball" : ""}`, label: `You v ${rivalry.rivalName}` }} title="Score" />
       <main className="wrap">
         <div className="col">
