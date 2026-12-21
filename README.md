@@ -21,7 +21,7 @@ Set these in Vercel (Project, Settings, Environment Variables), each for the env
 | Name | What it is | Production | Preview, every branch except `agent/qa-pst` | Preview, branch `agent/qa-pst` (the QA test copy) |
 |---|---|---|---|---|
 | `DATABASE_URL` | Connection string of the Postgres database (`POSTGRES_URL` is read too, if that is the name Vercel's integration gives). Use the **pooled** connection string. | the production database | a development database | **its own test database, never the production one** |
-| `RUN_MIGRATIONS` | `true` makes the Vercel build apply any new files in `db/migrations/` to that environment's database before building. Unset or any other value: the build touches no database. | `true` | `true` | `true` |
+| `RUN_MIGRATIONS` | `true` makes the Vercel build apply any new files in `db/migrations/` to that environment's database before building. Unset or any other value: the build touches no database. If `RUN_MIGRATIONS=true` but no `DATABASE_URL`/`POSTGRES_URL` is set, the build skips migrations with a notice rather than failing. | `true` | `true` | `true` |
 | `DATABASE_POOL_MAX` | Optional. Most connections one server opens. Default 5. | not needed | not needed | not needed |
 
 Rules for the database settings:
