@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { NOT_SAVED, saveGame, type GamePayload } from "../../lib/save-game.ts";
+
+const payload: GamePayload = { winner: "me", gameType: "8-ball", wonBy: "clean_black", venueId: "v", playedOn: "2026-12-21" };
+
+describe("a game that can't be saved (check 14)", () => {
+  it("is saved only when the server answers 201", async () => {
+    const calls: { url: string; body: string }[] = [];
+    const ok = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: String(init.body) });
+      return new Response("{}", { status: 201 });
+    }) as unknown as typeof fetch;
+    expect(await saveGame("r1", payload, ok)).toEqual({ ok: true });
+    expect(calls).toEqual([{ url: "/api/rivalries/r1/games", body: JSON.stringify(payload) }]);
+  });
+
+  it("is not saved when the network is offline, and says the connection (O10: no offline queue)", async () => {
+    let attempts = 0;
+    const offline = (async () => {
+      attempts += 1;
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await saveGame("r1", payload, offline)).toEqual({ ok: false, reason: "offline" });
+    expect(attempts).toBe(1); // nothing retried behind the player's back
+    expect(NOT_SAVED.offline).toEqual({ bold: "Not saved.", rest: "Check your connection and try again. Your choices are still here." });
+  });
+
+  it("is not saved when the server errors, and doesn't blame the connection", async () => {
+    for (const status of [500, 400, 401, 404, 200]) {
+      const failing = (async () => new Response("{}", { status })) as unknown as typeof fetch;
+      expect(await saveGame("r1", payload, failing), String(status)).toEqual({ ok: false, reason: "server" });
+    }
+    expect(NOT_SAVED.server.rest).not.toMatch(/connection|offline/i);
+    expect(NOT_SAVED.server.rest).toContain("Your choices are still here.");
+  });
+
+  it("gives up when the server never answers, instead of waiting forever", async () => {
+    const silent = ((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
+    expect(await saveGame("r1", payload, silent, 20)).toEqual({ ok: false, reason: "offline" });
+  });
+});

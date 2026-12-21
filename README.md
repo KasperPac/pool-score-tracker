@@ -1,6 +1,6 @@
 # Pool Score Tracker
 
-Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; parts 1 (foundation, database, sign-in) and 2 (rivalries and invite links) are built.
+Two mates keep score of their pool rivalry: who won, where, and how, for 8-ball and 9-ball. This repository holds outcome 1 of the product. The build is in parts; parts 1 (foundation, database, sign-in), 2 (rivalries and invite links) and 3 (logging a game, venues) are built.
 
 ## Stack, and why
 
@@ -53,7 +53,9 @@ To run the app yourself: set `DATABASE_URL` for a database you can throw away, `
 
 ## Tests
 
-`docs/test-scripts/PST-1.md` is QA's test script for outcome 1, copied unchanged. The steps marked `automated` that this part covers are in `tests/e2e/` (`auth › …`, `access › …`, `rivalry › …`, `invite › …`, `separation › …`) and `tests/unit/`. Steps for later parts have no test yet.
+`docs/test-scripts/PST-1.md` is QA's test script for outcome 1, copied unchanged. The steps marked `automated` that this part covers are in `tests/e2e/` (`auth › …`, `access › …`, `rivalry › …`, `invite › …`, `separation › …`, `log game › …`) and `tests/unit/`. Steps for later parts have no test yet.
+
+The log sheet itself (taps, the offline switch) needs a real browser, which the build sandbox doesn't have: its steps run as QA's `manual` steps. What is automated for part 3: the server rules over HTTP (`tests/e2e/log-game.spec.ts`), the games and venues queries and the access rule (`tests/unit/games.test.ts`), the wording of the choices and sentence (`tests/unit/game-options.test.ts`), and a failed save (`tests/unit/save-game.test.ts`: offline, server error, no answer).
 
 ## No ads, no trackers
 

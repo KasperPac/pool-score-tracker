@@ -1,0 +1,297 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { dayLabel, localDay } from "@/lib/dates";
+import { GAME_TYPES, isGameType, summarySentence, wonByChoices, type GameType, type WonBy } from "@/lib/game-options";
+import { NOT_SAVED, saveGame } from "@/lib/save-game";
+import { cleanVenueName, matchVenue } from "@/lib/venues";
+import { NoticeIcon } from "./notice-icon";
+
+interface Props {
+  rivalryId: string;
+  rivalName: string;
+  /** 1 or 2: the viewer's mark colour (starter red, joiner yellow). */
+  viewerSeat: 1 | 2;
+  gameType: GameType;
+  /** The rivalry's venues, the one used last first. */
+  venues: { id: string; name: string }[];
+}
+
+type Winner = "me" | "rival";
+type Where = { kind: "list"; id: string } | { kind: "new" };
+
+function Caret() {
+  return (
+    <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7.5l6 6 6-6" />
+    </svg>
+  );
+}
+
+/** The two winner buttons on the rivalry page, and the sheet they open (spec screen 6). */
+export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: Props) {
+  const router = useRouter();
+  const ids = useId();
+  const [open, setOpen] = useState(false);
+  const [winner, setWinner] = useState<Winner>("me");
+  const [type, setType] = useState<GameType>(gameType);
+  const [day, setDay] = useState("");
+  const [today, setToday] = useState("");
+  const [where, setWhere] = useState<Where>({ kind: "new" });
+  const [newName, setNewName] = useState("");
+  const [venueError, setVenueError] = useState(false);
+  const [wonBy, setWonBy] = useState<WonBy | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "server" | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const scrim = useRef<HTMLDivElement | null>(null);
+  const heading = useRef<HTMLHeadingElement | null>(null);
+
+  function openSheet(who: Winner, button: HTMLElement) {
+    opener.current = button;
+    const now = localDay();
+    setWinner(who);
+    setType(gameType);
+    setDay(now);
+    setToday(now);
+    // The sheet opens at the venue of the last game, so a game at the same pub is three taps.
+    setWhere(venues[0] ? { kind: "list", id: venues[0].id } : { kind: "new" });
+    setNewName("");
+    setVenueError(false);
+    setWonBy(null);
+    setFailure(null);
+    setSaving(false);
+    setOpen(true);
+  }
+
+  function close() {
+    setOpen(false);
+    opener.current?.focus();
+  }
+
+  // While the sheet is open the page behind can't be reached, and focus starts in the sheet.
+  useEffect(() => {
+    if (!open) return;
+    const behind = [...document.body.children].filter((element) => element !== scrim.current && element.tagName !== "SCRIPT" && !element.hasAttribute("inert"));
+    for (const element of behind) element.setAttribute("inert", "");
+    document.body.classList.add("has-sheet");
+    heading.current?.focus();
+    return () => {
+      for (const element of behind) element.removeAttribute("inert");
+      document.body.classList.remove("has-sheet");
+    };
+  }, [open]);
+
+  const opponent = winner === "me" ? rivalName : "You";
+  const winnerName = winner === "me" ? "You" : rivalName;
+  const chosenVenue = where.kind === "list" ? venues.find((venue) => venue.id === where.id)?.name ?? null : cleanVenueName(newName);
+  const summary = summarySentence({ winner: winnerName, opponent, type, venue: chosenVenue, wonBy });
+
+  function changeType(value: string) {
+    if (!isGameType(value) || value === type) return;
+    setType(value);
+    setWonBy(null); // the two games have different lists, so a chosen way to win doesn't carry over
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    let venue: { venueId?: string; venueName?: string };
+    if (where.kind === "list") {
+      venue = { venueId: where.id };
+    } else {
+      const same = matchVenue(venues, newName);
+      const name = cleanVenueName(newName);
+      if (same) {
+        // Capitals and spacing don't make a second venue: the listed one is used instead.
+        setWhere({ kind: "list", id: same.id });
+        venue = { venueId: same.id };
+      } else if (name) {
+        venue = { venueName: name };
+      } else {
+        setVenueError(true);
+        return;
+      }
+    }
+    if (!wonBy) return; // the foot already says "Pick how it was won."
+    setSaving(true);
+    setFailure(null);
+    const result = await saveGame(rivalryId, { winner, gameType: type, wonBy, playedOn: day, ...venue });
+    setSaving(false);
+    if (!result.ok) {
+      setFailure(result.reason);
+      return;
+    }
+    setOpen(false);
+    opener.current?.focus();
+    if (type !== gameType) router.push(`/rivalries/${rivalryId}?type=${type}`);
+    else router.refresh();
+  }
+
+  const mark = (seat: 1 | 2) => <i className={`mark p${seat}`} aria-hidden="true" />;
+  const rivalSeat: 1 | 2 = viewerSeat === 1 ? 2 : 1;
+  const failureText = failure ? NOT_SAVED[failure] : null;
+
+  return (
+    <>
+      <div className="two" role="group" aria-label="Log a game">
+        <button type="button" className="winner" onClick={(event) => openSheet("me", event.currentTarget)}>
+          {mark(viewerSeat)}
+          <span className="txt">
+            <span>I won</span>
+          </span>
+        </button>
+        <button type="button" className="winner" onClick={(event) => openSheet("rival", event.currentTarget)}>
+          {mark(rivalSeat)}
+          <span className="txt">
+            <span>{rivalName}</span>
+            <span>won</span>
+          </span>
+        </button>
+      </div>
+      {open
+        ? createPortal(
+            <div className="scrim" ref={scrim} onKeyDown={(event) => (event.key === "Escape" ? close() : undefined)}>
+              <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={`${ids}-title`}>
+                <form onSubmit={submit} noValidate>
+                  <div className="top">
+                    <h2 id={`${ids}-title`} ref={heading} tabIndex={-1}>
+                      Log a game
+                    </h2>
+                    <button type="button" className="quiet" onClick={close}>
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="body" tabIndex={0} role="group" aria-label="Game details">
+                    <h3 id={`${ids}-who`}>Who won?</h3>
+                    <div className="two" role="group" aria-labelledby={`${ids}-who`}>
+                      <button type="button" className="winner" aria-pressed={winner === "me"} onClick={() => setWinner("me")}>
+                        {mark(viewerSeat)}
+                        <span className="txt">
+                          <span>You</span>
+                        </span>
+                      </button>
+                      <button type="button" className="winner" aria-pressed={winner === "rival"} onClick={() => setWinner("rival")}>
+                        {mark(rivalSeat)}
+                        <span className="txt">
+                          <span>{rivalName}</span>
+                        </span>
+                      </button>
+                    </div>
+                    <h3 id={`${ids}-when`} className="vh">
+                      When and what
+                    </h3>
+                    <div className="chips" role="group" aria-labelledby={`${ids}-when`}>
+                      <label className="chip">
+                        <span>{dayLabel(day, today)}</span>
+                        <Caret />
+                        <input
+                          className="native"
+                          type="date"
+                          value={day}
+                          max={today}
+                          required
+                          aria-label={`Date: ${dayLabel(day, today)}`}
+                          onChange={(event) => (event.target.value ? setDay(event.target.value) : undefined)}
+                        />
+                      </label>
+                      <label className="chip">
+                        <span>{type}</span>
+                        <Caret />
+                        <select className="native" value={type} aria-label={`Game type: ${type}`} onChange={(event) => changeType(event.target.value)}>
+                          {GAME_TYPES.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <h3 id={`${ids}-where`}>Where?</h3>
+                    {venues.length > 0 && where.kind === "list" ? (
+                      <div className="chips" role="group" aria-labelledby={`${ids}-where`}>
+                        {venues.map((venue) => (
+                          <button key={venue.id} type="button" className="chip" aria-pressed={where.id === venue.id} onClick={() => setWhere({ kind: "list", id: venue.id })}>
+                            <span>{venue.name}</span>
+                          </button>
+                        ))}
+                        <button type="button" className="chip" aria-pressed="false" onClick={() => setWhere({ kind: "new" })}>
+                          <span>+ New venue</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="field">
+                          <label htmlFor={`${ids}-venue`}>New venue</label>
+                          <input
+                            id={`${ids}-venue`}
+                            name="venue"
+                            type="text"
+                            autoComplete="off"
+                            maxLength={80}
+                            value={newName}
+                            aria-invalid={venueError ? true : undefined}
+                            aria-describedby={venueError ? `${ids}-venue-d` : undefined}
+                            onChange={(event) => {
+                              setNewName(event.target.value);
+                              setVenueError(false);
+                            }}
+                          />
+                          {venueError ? (
+                            <p className="err" id={`${ids}-venue-d`} role="alert">
+                              <NoticeIcon />
+                              <span>Type the venue’s name, or pick one from the list.</span>
+                            </p>
+                          ) : null}
+                        </div>
+                        {venues.length > 0 ? (
+                          <button
+                            type="button"
+                            className="quiet"
+                            onClick={() => {
+                              setWhere({ kind: "list", id: venues[0].id });
+                              setVenueError(false);
+                            }}
+                          >
+                            Pick from the list
+                          </button>
+                        ) : null}
+                      </>
+                    )}
+                    <h3 id={`${ids}-how`}>How was it won?</h3>
+                    <div className="chips" role="group" aria-labelledby={`${ids}-how`}>
+                      {wonByChoices(type, opponent).map((choice) => (
+                        <button key={choice.code} type="button" className="chip" aria-pressed={wonBy === choice.code} onClick={() => setWonBy(choice.code)}>
+                          <span>{choice.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="foot">
+                    <p className={summary.complete ? "sum" : "sum todo"} aria-live="polite">
+                      {summary.text}
+                    </p>
+                    {failureText ? (
+                      <div className="notice" role="alert">
+                        <NoticeIcon />
+                        <div>
+                          <b>{failureText.bold}</b>
+                          {failureText.rest}
+                        </div>
+                      </div>
+                    ) : null}
+                    <button type="submit" className="btn" aria-disabled={saving ? true : undefined}>
+                      {failure ? "Try again" : saving ? "Saving…" : "Save game"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}

@@ -74,9 +74,9 @@ ul{list-style:none}
 /* Games list (R3) */
 .games{margin-top:var(--space-1)}
 .games .day{text-align:center;color:var(--color-ink-muted);font-size:var(--text-detail);padding:var(--space-4) 0 var(--space-1);overflow-wrap:anywhere}
-.games .game button{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--size-row);padding:var(--space-2) 0;text-align:left;border-bottom:var(--border-control) solid var(--color-line)}
+.games .game button,.games .game .row{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--size-row);padding:var(--space-2) 0;text-align:left;border-bottom:var(--border-control) solid var(--color-line)}
 .games .game button:hover{background:var(--color-surface)}
-.games .game.theirs button{flex-direction:row-reverse;text-align:right}
+.games .game.theirs button,.games .game.theirs .row{flex-direction:row-reverse;text-align:right}
 .games .game div{min-width:0}
 .games .game b{display:block;font-weight:var(--weight-semibold)}
 .games .game small{display:block;color:var(--color-ink-muted);font-size:var(--text-detail);overflow-wrap:anywhere}
@@ -169,3 +169,7 @@ ul{list-style:none}
 }
 .wide-only{display:none}
 @media(min-width:62.5rem){.wide-only{display:block}.phone-only{display:none}}
+
+/* Date and game-type chips in the log sheet: the browser's own picker sits invisibly over the chip */
+.chip{position:relative}
+.chip .native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
