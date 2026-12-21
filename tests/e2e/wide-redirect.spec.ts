@@ -28,4 +28,15 @@ test.describe("wide-screen score redirect", () => {
       }
     });
   }
+
+  test("m1 widening the window on the score page goes to the rivalry page", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const request = page.context().request;
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const start = await post(request, "/api/rivalries", { rival: "Blair" });
+    const id = new URL(start.headers().location).pathname.split("/")[2];
+    await page.goto(`/rivalries/${id}/score`);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(page).toHaveURL(new RegExp(`/rivalries/${id}$`), { timeout: 5000 });
+  });
 });

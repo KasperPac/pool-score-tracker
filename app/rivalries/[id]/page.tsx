@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
-import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
+import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, HideWhenDeleted } from "@/components/live-score";
+import { GameTypeSwitch } from "@/components/score-view";
 import { UndoProvider } from "@/components/undo-bar";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
@@ -75,8 +76,8 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
         <div className="desk">
           <div className="col">
             <GameTypeSwitch base={`/rivalries/${id}`} type={type} />
-            <ScoreHero viewerSeat={mine} rivalName={rivalry.rivalName} you={score.you} rival={score.rival} />
-            <p className="state">{stateLine(type, rivalry.rivalName, score.you, score.rival)}</p>
+            <LiveHero type={type} breakdown={breakdown} viewerSeat={mine} rivalName={rivalry.rivalName} />
+            <LiveState type={type} breakdown={breakdown} rivalName={rivalry.rivalName} />
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
             {score.games > 0 ? (
               <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
@@ -92,13 +93,17 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
               </div>
             )}
             {games.length > 0 ? (
+              <HideWhenDeleted ids={games.map((game) => game.id)}>
               <section className="sec">
                 <h2>{showAll ? "All games" : "Latest games"}</h2>
                 <ul className="games">
                   {groupGames(games).flatMap((group) => [
-                    <li key={`${group.key}-day`} className="day">{`${dayLabel(group.day, today)}, ${group.venue}`}</li>,
+                    <HideWhenDeleted key={`${group.key}-day`} ids={group.games.map((game) => game.id)}>
+                      <li className="day">{`${dayLabel(group.day, today)}, ${group.venue}`}</li>
+                    </HideWhenDeleted>,
                     ...group.games.map((game) => (
-                      <li key={game.id} className={game.viewerWon ? "game mine" : "game theirs"}>
+                      <HideWhenDeleted key={game.id} ids={[game.id]}>
+                      <li className={game.viewerWon ? "game mine" : "game theirs"}>
                         <EditGame
                           rivalryId={id}
                           rivalName={rivalry.rivalName}
@@ -124,17 +129,19 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
                           </div>
                         </EditGame>
                       </li>
+                      </HideWhenDeleted>
                     )),
                   ])}
                 </ul>
                 {!showAll && score.games > games.length ? (
-                  <Link className="link" href={`/rivalries/${id}?${type === "9-ball" ? "type=9-ball&" : ""}all=1`}>{`All ${score.games} games`}</Link>
+                  <LiveAllGames type={type} breakdown={breakdown} shown={games.length} href={`/rivalries/${id}?${type === "9-ball" ? "type=9-ball&" : ""}all=1`} />
                 ) : null}
               </section>
+              </HideWhenDeleted>
             ) : null}
           </div>
           <div className="col wide-only">
-            <BreakdownSections breakdown={breakdown} />
+            <LiveBreakdown type={type} breakdown={breakdown} />
           </div>
         </div>
       </main>

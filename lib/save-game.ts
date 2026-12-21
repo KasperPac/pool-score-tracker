@@ -14,7 +14,7 @@ export interface GamePayload {
 
 export type FailureReason = "offline" | "server" | "slow" | "signed-out" | "gone";
 
-export type SaveResult = { ok: true } | { ok: false; reason: FailureReason };
+export type SaveResult = { ok: true; gameId?: string } | { ok: false; reason: FailureReason };
 
 export const SAVE_TIMEOUT_MS = 15_000;
 
@@ -45,6 +45,17 @@ export async function editGameRequest(rivalryId: string, gameId: string, payload
   return send(`/api/rivalries/${rivalryId}/games/${gameId}`, "PATCH", 200, payload, fetchImpl, timeoutMs);
 }
 
+/** The id of the game the server answered with, when it says one (a new game's, for Undo). */
+async function answeredGameId(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    const id = typeof body === "object" && body !== null ? (body as { gameId?: unknown }).gameId : undefined;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function send(url: string, method: "POST" | "PATCH", okStatus: number, payload: GamePayload, fetchImpl: typeof fetch, timeoutMs: number): Promise<SaveResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -55,7 +66,7 @@ async function send(url: string, method: "POST" | "PATCH", okStatus: number, pay
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (response.status === okStatus) return { ok: true };
+    if (response.status === okStatus) return { ok: true, gameId: await answeredGameId(response) };
     return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 && method === "PATCH" ? "gone" : "server" };
   } catch {
     // No answer at all: our own time-out fired (we can't say why), or the request never left the phone.

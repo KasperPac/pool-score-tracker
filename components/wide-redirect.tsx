@@ -8,6 +8,7 @@ export function WideRedirect({ to }: { to: string }) {
   const router = useRouter();
   useEffect(() => {
     const wide = window.matchMedia("(min-width: 62.5rem)");
+    router.prefetch(to);
     const go = () => {
       if (wide.matches) router.replace(to);
     };

@@ -49,6 +49,14 @@ test.describe("undo", () => {
     await expect(bar).toBeHidden();
     await expect(page.locator("button.row")).toHaveCount(1);
 
+    // The delete is at once: the row and the numbers are gone in the same moment the bar shows (step 10.1).
+    await page.locator("button.row").first().click();
+    await page.getByRole("button", { name: "Delete game" }).click();
+    await expect(bar).toContainText("Game deleted");
+    await expect(page.locator("button.row")).toHaveCount(0, { timeout: 500 });
+    await bar.getByRole("button", { name: "Undo" }).click();
+    await expect(page.locator("button.row")).toHaveCount(1);
+
     // Delete again and leave it: the bar goes after 8 seconds (7.5 to 9 allowed), and Undo is no longer offered.
     await page.locator("button.row").first().click();
     await page.getByRole("button", { name: "Delete game" }).click();
@@ -59,5 +67,29 @@ test.describe("undo", () => {
     expect(seconds).toBeGreaterThanOrEqual(7.5);
     expect(seconds).toBeLessThanOrEqual(9);
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+
+  test("19.13 undo › Game saved and Changes saved bars", async ({ page }) => {
+    const request = page.context().request;
+    await signUp(request, "Alex QA", uniqueEmail("alex"));
+    const start = await post(request, "/api/rivalries", { rival: "Blair" });
+    const id = new URL(start.headers().location).pathname.split("/")[2];
+    expect((await request.post(`/api/rivalries/${id}/games`, { data: game })).status()).toBe(201);
+    await page.goto(`/rivalries/${id}`);
+
+    const bar = page.locator(".toast");
+    await page.locator("button.row").first().click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(bar).toContainText("Changes saved");
+    await expect(bar.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(bar).toBeHidden({ timeout: 12_000 });
+
+    await page.locator("main .winner").first().click();
+    await page.getByRole("button", { name: "Clean black" }).click();
+    await page.getByRole("button", { name: "Save game" }).click();
+    await expect(bar).toContainText("Game saved");
+    await bar.getByRole("button", { name: "Undo" }).click();
+    await expect(bar).toBeHidden();
+    await expect(page.locator("button.row")).toHaveCount(1);
   });
 });

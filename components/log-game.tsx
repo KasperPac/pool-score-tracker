@@ -43,7 +43,7 @@ function Caret() {
 /** The sheet for logging a game (spec screen 6) and for editing one (screen 8): the same sheet, filled in. It is mounted only while open. */
 function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, initial, gameId, loggedLine, opener, onClose }: SheetProps) {
   const router = useRouter();
-  const { showDeleted } = useUndo();
+  const { showDeleted, showSaved, showEdited } = useUndo();
   const ids = useId();
   const [winner, setWinner] = useState<Winner>(initial.winner);
   const [type, setType] = useState<GameType>(initial.type);
@@ -128,8 +128,15 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
       return;
     }
     onClose();
+    const savedId = edit ? gameId : result.gameId;
+    if (savedId) {
+      // Undo of an edit puts the details the sheet opened with back.
+      if (edit && initial.wonBy && initial.day && initial.venueId) showEdited(rivalryId, savedId, { winner: initial.winner, gameType: initial.type, wonBy: initial.wonBy, playedOn: initial.day, venueId: initial.venueId });
+      else if (!edit) showSaved(rivalryId, savedId);
+      else router.refresh();
+    }
     if (type !== gameType) router.push(`/rivalries/${rivalryId}?type=${type}`);
-    else router.refresh();
+    else if (!savedId) router.refresh();
   }
 
   async function remove() {
@@ -144,8 +151,8 @@ function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, i
       return;
     }
     onClose();
-    showDeleted({ rivalryId, gameId });
-    router.refresh();
+    if (initial.wonBy && initial.venueId) showDeleted({ rivalryId, gameId, gameType: initial.type, winner: initial.winner, venueId: initial.venueId, wonBy: initial.wonBy });
+    else router.refresh();
   }
 
   const mark = (seat: 1 | 2) => <i className={`mark p${seat}`} aria-hidden="true" />;

@@ -48,6 +48,14 @@ describe("a game that can't be saved (check 14)", () => {
   });
 });
 
+describe("the new game's id, for Undo on the Game saved bar", () => {
+  it("is passed on when the server says it, and absent when it doesn't", async () => {
+    const answer = (body: string) => (async () => new Response(body, { status: 201 })) as unknown as typeof fetch;
+    expect(await saveGame("r1", payload, answer('{"ok":true,"gameId":"g9"}'))).toEqual({ ok: true, gameId: "g9" });
+    expect(await saveGame("r1", payload, answer("not json"))).toEqual({ ok: true });
+  });
+});
+
 describe("editing a game, and the save key", () => {
   it("sends the key with a save, and PATCHes an edit, which is saved only on 200", async () => {
     const calls: { url: string; method: string; body: string }[] = [];

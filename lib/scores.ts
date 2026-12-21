@@ -77,3 +77,31 @@ export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, 
   const sorted = [...venues.values()].sort((a, b) => b.you + b.rival - (a.you + a.rival) || a.name.localeCompare(b.name) || a.venueId.localeCompare(b.venueId));
   return { overall, venues: sorted, wonBy: empty.wonBy };
 }
+
+/** A game taken off the page before the server has answered: what it was, from the viewer's side. */
+export interface RemovedGame {
+  gameId: string;
+  gameType: GameType;
+  winner: "me" | "rival";
+  venueId: string;
+  wonBy: WonBy;
+}
+
+/** The breakdown without the games just deleted, so the numbers drop at once (check 10). Games of the other type are ignored. */
+export function withoutGames(breakdown: Breakdown, removed: RemovedGame[], type: GameType): Breakdown {
+  const gone = removed.filter((game) => game.gameType === type);
+  if (gone.length === 0) return breakdown;
+  const side = (game: RemovedGame) => (game.winner === "me" ? "you" : "rival");
+  const overall = { ...breakdown.overall, games: Math.max(0, breakdown.overall.games - gone.length) };
+  const venues = breakdown.venues.map((venue) => ({ ...venue }));
+  const wonBy = breakdown.wonBy.map((way) => ({ ...way }));
+  for (const game of gone) {
+    const key = side(game);
+    overall[key] = Math.max(0, overall[key] - 1);
+    const venue = venues.find((entry) => entry.venueId === game.venueId);
+    if (venue) venue[key] = Math.max(0, venue[key] - 1);
+    const way = wonBy.find((entry) => entry.code === game.wonBy);
+    if (way) way[key] = Math.max(0, way[key] - 1);
+  }
+  return { overall, venues: venues.filter((venue) => venue.you + venue.rival > 0), wonBy };
+}
