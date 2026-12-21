@@ -134,7 +134,7 @@ describe("several rivalries (check 11) and re-issuing a link", () => {
 
 describe("the score line on Your rivalries (step 2.3, interface check I6, design review M1)", () => {
   it("2.3 shows the viewer's count first, the 9-ball part only with 9-ball games, and nothing with no games", async () => {
-    const b = await addPlayer(db, `Blair ${Math.random()}`);
+    const a = await addPlayer(db, `Alex ${Math.random()}`);
     const eightOnly = (await startRivalry(db, a, "Eight"))!.rivalryId;
     const both = (await startRivalry(db, a, "Both"))!.rivalryId;
     const none = (await startRivalry(db, a, "None"))!.rivalryId;
