@@ -63,4 +63,4 @@ None, and a test (`tests/unit/design-source.test.ts`) fails if an ad or analytic
 
 ## Invite links
 
-An invite's secret is shown once, on the invite page, and only a hash is stored. Opening the invite page again makes a new link and ends the old unused one. A used link stays on record and never adds a third player; two people opening a link at once can't both join (one database statement claims it).
+An invite's secret is shown once, on the invite page, and only a hash is stored. Opening the invite page again makes a new link; the old unused link keeps working. A used link stays on record and never adds a third player; two people opening a link at once can't both join (one database statement claims it).

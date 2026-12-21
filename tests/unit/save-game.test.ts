@@ -26,7 +26,7 @@ describe("a game that can't be saved (check 14)", () => {
   });
 
   it("is not saved when the server errors, and doesn't blame the connection", async () => {
-    for (const status of [500, 400, 401, 404, 200]) {
+    for (const status of [500, 400, 404, 200]) {
       const failing = (async () => new Response("{}", { status })) as unknown as typeof fetch;
       expect(await saveGame("r1", payload, failing), String(status)).toEqual({ ok: false, reason: "server" });
     }
@@ -34,9 +34,16 @@ describe("a game that can't be saved (check 14)", () => {
     expect(NOT_SAVED.server.rest).toContain("Your choices are still here.");
   });
 
+  it("tells a signed-out player to sign in, not that we failed", async () => {
+    const out = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    expect(await saveGame("r1", payload, out)).toEqual({ ok: false, reason: "signed-out" });
+    expect(NOT_SAVED["signed-out"].rest).toMatch(/sign in/i);
+    expect(NOT_SAVED["signed-out"].rest).not.toMatch(/our side/i);
+  });
+
   it("gives up when the server never answers, instead of waiting forever", async () => {
     const silent = ((_url: string, init: RequestInit) =>
       new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
-    expect(await saveGame("r1", payload, silent, 20)).toEqual({ ok: false, reason: "offline" });
+    expect(await saveGame("r1", payload, silent, 20)).toEqual({ ok: false, reason: "slow" });
   });
 });

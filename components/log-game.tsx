@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { dayLabel, localDay } from "@/lib/dates";
 import { GAME_TYPES, isGameType, summarySentence, wonByChoices, type GameType, type WonBy } from "@/lib/game-options";
-import { NOT_SAVED, saveGame } from "@/lib/save-game";
+import { NOT_SAVED, saveGame, type FailureReason } from "@/lib/save-game";
 import { cleanVenueName, matchVenue } from "@/lib/venues";
 import { NoticeIcon } from "./notice-icon";
 
@@ -44,7 +44,8 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   const [venueError, setVenueError] = useState(false);
   const [wonBy, setWonBy] = useState<WonBy | null>(null);
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<"offline" | "server" | null>(null);
+  const [failure, setFailure] = useState<FailureReason | null>(null);
+  const [dayError, setDayError] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const scrim = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -60,6 +61,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     setWhere(venues[0] ? { kind: "list", id: venues[0].id } : { kind: "new" });
     setNewName("");
     setVenueError(false);
+    setDayError(false);
     setWonBy(null);
     setFailure(null);
     setSaving(false);
@@ -68,7 +70,6 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
 
   function close() {
     setOpen(false);
-    opener.current?.focus();
   }
 
   // While the sheet is open the page behind can't be reached, and focus starts in the sheet.
@@ -81,6 +82,8 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     return () => {
       for (const element of behind) element.removeAttribute("inert");
       document.body.classList.remove("has-sheet");
+      // Only now is the page reachable again, so focus goes back to the button that opened the sheet.
+      opener.current?.focus();
     };
   }, [open]);
 
@@ -98,6 +101,10 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
+    if (!day || day > today) {
+      setDayError(true);
+      return;
+    }
     let venue: { venueId?: string; venueName?: string };
     if (where.kind === "list") {
       venue = { venueId: where.id };
@@ -125,7 +132,6 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
       return;
     }
     setOpen(false);
-    opener.current?.focus();
     if (type !== gameType) router.push(`/rivalries/${rivalryId}?type=${type}`);
     else router.refresh();
   }
@@ -194,7 +200,12 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
                           max={today}
                           required
                           aria-label={`Date: ${dayLabel(day, today)}`}
-                          onChange={(event) => (event.target.value ? setDay(event.target.value) : undefined)}
+                          aria-invalid={dayError ? true : undefined}
+                          aria-describedby={dayError ? `${ids}-day-d` : undefined}
+                          onChange={(event) => {
+                            if (event.target.value) setDay(event.target.value);
+                            setDayError(false);
+                          }}
                         />
                       </label>
                       <label className="chip">
@@ -209,6 +220,12 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
                         </select>
                       </label>
                     </div>
+                    {dayError ? (
+                      <p className="err" id={`${ids}-day-d`} role="alert">
+                        <NoticeIcon />
+                        <span>A game can’t be logged for a day that hasn’t happened yet. Pick today or an earlier day.</span>
+                      </p>
+                    ) : null}
                     <h3 id={`${ids}-where`}>Where?</h3>
                     {venues.length > 0 && where.kind === "list" ? (
                       <div className="chips" role="group" aria-labelledby={`${ids}-where`}>
