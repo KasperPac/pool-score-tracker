@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { LogGame } from "@/components/log-game";
+import { EditGame, LogGame } from "@/components/log-game";
 import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
-import { dayLabel, utcDay } from "@/lib/dates";
+import { dayLabel, dayName, utcDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { isGameType, wonByListLabel, type GameType } from "@/lib/game-options";
 import { listLatestGames, listVenues, type GameRow } from "@/lib/games";
@@ -98,13 +98,30 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
                     <li key={`${group.key}-day`} className="day">{`${dayLabel(group.day, today)}, ${group.venue}`}</li>,
                     ...group.games.map((game) => (
                       <li key={game.id} className={game.viewerWon ? "game mine" : "game theirs"}>
-                        <div className="row">
+                        <EditGame
+                          rivalryId={id}
+                          rivalName={rivalry.rivalName}
+                          viewerSeat={mine}
+                          venues={venues}
+                          game={{
+                            id: game.id,
+                            winner: game.viewerWon ? "me" : "rival",
+                            gameType: game.gameType,
+                            playedOn: game.playedOn,
+                            venueId: game.venueId,
+                            wonBy: game.wonBy,
+                            loggedLine: `Logged by ${game.loggedBy === "you" ? "you" : rivalry.rivalName} on ${dayName(game.loggedOn)}.`,
+                          }}
+                        >
                           <i className={`mark sm p${game.viewerWon ? mine : theirs}`} aria-hidden="true" />
                           <div>
                             <b>{game.viewerWon ? "You won" : `${rivalry.rivalName} won`}</b>
-                            <small>{wonByListLabel(game.gameType, game.wonBy)}</small>
+                            <small>
+                              {wonByListLabel(game.gameType, game.wonBy)}
+                              {game.editedBy ? `, edited by ${game.editedBy === "you" ? "you" : rivalry.rivalName}` : ""}
+                            </small>
                           </div>
-                        </div>
+                        </EditGame>
                       </li>
                     )),
                   ])}

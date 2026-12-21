@@ -1,22 +1,31 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { dayLabel, localDay } from "@/lib/dates";
 import { GAME_TYPES, isGameType, summarySentence, wonByChoices, type GameType, type WonBy } from "@/lib/game-options";
-import { NOT_SAVED, saveGame, type FailureReason } from "@/lib/save-game";
+import { NOT_SAVED, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
 import { cleanVenueName, matchVenue } from "@/lib/venues";
 import { NoticeIcon } from "./notice-icon";
 
-interface Props {
+interface SheetProps {
+  mode: "log" | "edit";
   rivalryId: string;
   rivalName: string;
   /** 1 or 2: the viewer's mark colour (starter red, joiner yellow). */
   viewerSeat: 1 | 2;
+  /** The game type of the page the sheet opened on. */
   gameType: GameType;
   /** The rivalry's venues, the one used last first. */
   venues: { id: string; name: string }[];
+  /** What the sheet starts with. A new game has no way of winning chosen yet. */
+  initial: { winner: Winner; type: GameType; day: string | null; venueId: string | null; wonBy: WonBy | null };
+  /** Edit only: the game, and the "Logged by ..." line at the end of the sheet. */
+  gameId?: string;
+  loggedLine?: string;
+  opener: HTMLElement | null;
+  onClose: () => void;
 }
 
 type Winner = "me" | "rival";
@@ -30,51 +39,33 @@ function Caret() {
   );
 }
 
-/** The two winner buttons on the rivalry page, and the sheet they open (spec screen 6). */
-export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: Props) {
+/** The sheet for logging a game (spec screen 6) and for editing one (screen 8): the same sheet, filled in. It is mounted only while open. */
+function GameSheet({ mode, rivalryId, rivalName, viewerSeat, gameType, venues, initial, gameId, loggedLine, opener, onClose }: SheetProps) {
   const router = useRouter();
   const ids = useId();
-  const [open, setOpen] = useState(false);
-  const [winner, setWinner] = useState<Winner>("me");
-  const [type, setType] = useState<GameType>(gameType);
-  const [day, setDay] = useState("");
-  const [today, setToday] = useState("");
-  const [where, setWhere] = useState<Where>({ kind: "new" });
+  const [winner, setWinner] = useState<Winner>(initial.winner);
+  const [type, setType] = useState<GameType>(initial.type);
+  const [today] = useState(() => localDay());
+  const [day, setDay] = useState(initial.day ?? today);
+  const [where, setWhere] = useState<Where>(initial.venueId ? { kind: "list", id: initial.venueId } : { kind: "new" });
   const [newName, setNewName] = useState("");
   const [venueError, setVenueError] = useState(false);
-  const [wonBy, setWonBy] = useState<WonBy | null>(null);
+  const [wonBy, setWonBy] = useState<WonBy | null>(initial.wonBy);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<FailureReason | null>(null);
   const [dayError, setDayError] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
+  // One key for this sheet: every attempt sends it, so a lost answer followed by "Try again" never logs the game twice.
+  const [saveKey] = useState(() => crypto.randomUUID());
   const scrim = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
-
-  function openSheet(who: Winner, button: HTMLElement) {
-    opener.current = button;
-    const now = localDay();
-    setWinner(who);
-    setType(gameType);
-    setDay(now);
-    setToday(now);
-    // The sheet opens at the venue of the last game, so a game at the same pub is three taps.
-    setWhere(venues[0] ? { kind: "list", id: venues[0].id } : { kind: "new" });
-    setNewName("");
-    setVenueError(false);
-    setDayError(false);
-    setWonBy(null);
-    setFailure(null);
-    setSaving(false);
-    setOpen(true);
-  }
+  const edit = mode === "edit";
 
   function close() {
-    setOpen(false);
+    onClose();
   }
 
   // While the sheet is open the page behind can't be reached, and focus starts in the sheet.
   useEffect(() => {
-    if (!open) return;
     const behind = [...document.body.children].filter((element) => element !== scrim.current && element.tagName !== "SCRIPT" && !element.hasAttribute("inert"));
     for (const element of behind) element.setAttribute("inert", "");
     document.body.classList.add("has-sheet");
@@ -83,9 +74,9 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
       for (const element of behind) element.removeAttribute("inert");
       document.body.classList.remove("has-sheet");
       // Only now is the page reachable again, so focus goes back to the button that opened the sheet.
-      opener.current?.focus();
+      opener?.focus();
     };
-  }, [open]);
+  }, [opener]);
 
   const opponent = winner === "me" ? rivalName : "You";
   const winnerName = winner === "me" ? "You" : rivalName;
@@ -125,13 +116,14 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     if (!wonBy) return; // the foot already says "Pick how it was won."
     setSaving(true);
     setFailure(null);
-    const result = await saveGame(rivalryId, { winner, gameType: type, wonBy, playedOn: day, ...venue });
+    const payload = { winner, gameType: type, wonBy, playedOn: day, ...venue };
+    const result = edit && gameId ? await editGameRequest(rivalryId, gameId, payload) : await saveGame(rivalryId, { ...payload, saveKey });
     setSaving(false);
     if (!result.ok) {
       setFailure(result.reason);
       return;
     }
-    setOpen(false);
+    onClose();
     if (type !== gameType) router.push(`/rivalries/${rivalryId}?type=${type}`);
     else router.refresh();
   }
@@ -140,31 +132,13 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   const rivalSeat: 1 | 2 = viewerSeat === 1 ? 2 : 1;
   const failureText = failure ? NOT_SAVED[failure] : null;
 
-  return (
-    <>
-      <div className="two" role="group" aria-label="Log a game">
-        <button type="button" className="winner" onClick={(event) => openSheet("me", event.currentTarget)}>
-          {mark(viewerSeat)}
-          <span className="txt">
-            <span>I won</span>
-          </span>
-        </button>
-        <button type="button" className="winner" onClick={(event) => openSheet("rival", event.currentTarget)}>
-          {mark(rivalSeat)}
-          <span className="txt">
-            <span>{rivalName}</span>
-            <span>won</span>
-          </span>
-        </button>
-      </div>
-      {open
-        ? createPortal(
+  return createPortal(
             <div className="scrim" ref={scrim} onKeyDown={(event) => (event.key === "Escape" ? close() : undefined)}>
               <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={`${ids}-title`}>
                 <form onSubmit={submit} noValidate>
                   <div className="top">
                     <h2 id={`${ids}-title`} ref={heading} tabIndex={-1}>
-                      Log a game
+                      {edit ? "Edit game" : "Log a game"}
                     </h2>
                     <button type="button" className="quiet" onClick={close}>
                       Cancel
@@ -285,6 +259,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
                         </button>
                       ))}
                     </div>
+                    {loggedLine ? <p className="logged">{loggedLine}</p> : null}
                   </div>
                   <div className="foot">
                     <p className={summary.complete ? "sum" : "sum todo"} aria-live="polite">
@@ -300,15 +275,93 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
                       </div>
                     ) : null}
                     <button type="submit" className="btn" aria-disabled={saving ? true : undefined}>
-                      {failure ? "Try again" : saving ? "Saving…" : "Save game"}
+                      {failure ? "Try again" : saving ? "Saving…" : edit ? "Save changes" : "Save game"}
                     </button>
                   </div>
                 </form>
               </div>
             </div>,
-            document.body,
-          )
-        : null}
+  document.body,
+  );
+}
+
+interface Props {
+  rivalryId: string;
+  rivalName: string;
+  viewerSeat: 1 | 2;
+  gameType: GameType;
+  venues: { id: string; name: string }[];
+}
+
+/** The two winner buttons on the rivalry page, and the sheet they open. */
+export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: Props) {
+  const [opened, setOpened] = useState<{ winner: Winner; button: HTMLElement } | null>(null);
+  const rivalSeat: 1 | 2 = viewerSeat === 1 ? 2 : 1;
+  const mark = (seat: 1 | 2) => <i className={`mark p${seat}`} aria-hidden="true" />;
+  return (
+    <>
+      <div className="two" role="group" aria-label="Log a game">
+        <button type="button" className="winner" onClick={(event) => setOpened({ winner: "me", button: event.currentTarget })}>
+          {mark(viewerSeat)}
+          <span className="txt">
+            <span>I won</span>
+          </span>
+        </button>
+        <button type="button" className="winner" onClick={(event) => setOpened({ winner: "rival", button: event.currentTarget })}>
+          {mark(rivalSeat)}
+          <span className="txt">
+            <span>{rivalName}</span>
+            <span>won</span>
+          </span>
+        </button>
+      </div>
+      {opened ? (
+        <GameSheet
+          mode="log"
+          rivalryId={rivalryId}
+          rivalName={rivalName}
+          viewerSeat={viewerSeat}
+          gameType={gameType}
+          venues={venues}
+          // The sheet opens at the venue of the last game, so a game at the same pub is three taps.
+          initial={{ winner: opened.winner, type: gameType, day: null, venueId: venues[0]?.id ?? null, wonBy: null }}
+          opener={opened.button}
+          onClose={() => setOpened(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+interface EditProps extends Omit<Props, "gameType"> {
+  game: { id: string; winner: Winner; gameType: GameType; playedOn: string; venueId: string; wonBy: WonBy; loggedLine: string };
+  /** The row's own content: the mark, who won and how. */
+  children: ReactNode;
+}
+
+/** A game's row on the rivalry page: tapping it opens the same sheet, filled in (spec screen 8). */
+export function EditGame({ rivalryId, rivalName, viewerSeat, venues, game, children }: EditProps) {
+  const [button, setButton] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button type="button" className="row" onClick={(event) => setButton(event.currentTarget)}>
+        {children}
+      </button>
+      {button ? (
+        <GameSheet
+          mode="edit"
+          rivalryId={rivalryId}
+          rivalName={rivalName}
+          viewerSeat={viewerSeat}
+          gameType={game.gameType}
+          venues={venues}
+          initial={{ winner: game.winner, type: game.gameType, day: game.playedOn, venueId: game.venueId, wonBy: game.wonBy }}
+          gameId={game.id}
+          loggedLine={game.loggedLine}
+          opener={button}
+          onClose={() => setButton(null)}
+        />
+      ) : null}
     </>
   );
 }

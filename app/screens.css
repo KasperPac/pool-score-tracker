@@ -147,6 +147,7 @@ ul{list-style:none}
 .chip .icon{width:var(--text-detail);height:var(--text-detail);color:var(--color-ink-muted)}
 .chip[aria-pressed=true]{background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);font-weight:var(--weight-semibold)}
 .sum{font-size:var(--text-lead);font-weight:var(--weight-semibold);line-height:var(--leading-tight);min-height:calc(var(--text-lead)*var(--leading-tight)*2)}
+.logged{margin-top:var(--space-4);color:var(--color-ink-muted);font-size:var(--text-detail)}
 .sum.todo{font-weight:var(--weight-regular);color:var(--color-ink-muted)}
 .sheet .foot .notice{margin-top:var(--space-3)}
 

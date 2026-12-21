@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOT_SAVED, saveGame, type GamePayload } from "../../lib/save-game.ts";
+import { NOT_SAVED, editGameRequest, saveGame, type GamePayload } from "../../lib/save-game.ts";
 
 const payload: GamePayload = { winner: "me", gameType: "8-ball", wonBy: "clean_black", venueId: "v", playedOn: "2026-12-21" };
 
@@ -45,5 +45,28 @@ describe("a game that can't be saved (check 14)", () => {
     const silent = ((_url: string, init: RequestInit) =>
       new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
     expect(await saveGame("r1", payload, silent, 20)).toEqual({ ok: false, reason: "slow" });
+  });
+});
+
+describe("editing a game, and the save key", () => {
+  it("sends the key with a save, and PATCHes an edit, which is saved only on 200", async () => {
+    const calls: { url: string; method: string; body: string }[] = [];
+    const answer = (status: number) =>
+      (async (url: string, init: RequestInit) => {
+        calls.push({ url, method: String(init.method), body: String(init.body) });
+        return new Response("{}", { status });
+      }) as unknown as typeof fetch;
+    const keyed = { ...payload, saveKey: "4a1f0f0e-3b1e-4c2a-9a55-0c2f5d6b7e81" };
+    expect(await saveGame("r1", keyed, answer(201))).toEqual({ ok: true });
+    expect(await editGameRequest("r1", "g1", payload, answer(200))).toEqual({ ok: true });
+    expect(await editGameRequest("r1", "g1", payload, answer(201))).toEqual({ ok: false, reason: "server" });
+    expect(calls[0]).toEqual({ url: "/api/rivalries/r1/games", method: "POST", body: JSON.stringify(keyed) });
+    expect(calls[1]).toEqual({ url: "/api/rivalries/r1/games/g1", method: "PATCH", body: JSON.stringify(payload) });
+  });
+
+  it("says a game deleted meanwhile no longer exists", async () => {
+    const gone = (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch;
+    expect(await editGameRequest("r1", "g1", payload, gone)).toEqual({ ok: false, reason: "gone" });
+    expect(NOT_SAVED.gone.rest).toMatch(/no longer exists/);
   });
 });
