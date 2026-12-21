@@ -31,12 +31,49 @@ function toRivalry(row: RivalryRow): Rivalry {
   return { id: row.id, rivalName: row.rival_name, rivalJoined: row.player_2_id !== null, viewerSeat: row.viewer_seat };
 }
 
-export async function listRivalries(db: Db, viewerId: string): Promise<Rivalry[]> {
-  const { rows } = await db.query<RivalryRow>(
-    `select ${COLUMNS} from ${FROM} where ${VISIBLE} order by r.created_at desc`,
+/** Wins in the viewer's own words: yours first. Null when there are no games of that type. */
+export interface ListScore {
+  you: number;
+  rival: number;
+}
+
+export interface RivalryListItem extends Rivalry {
+  eight: ListScore | null;
+  nine: ListScore | null;
+}
+
+interface ListRow extends RivalryRow {
+  e_you: string;
+  e_rival: string;
+  n_you: string;
+  n_rival: string;
+}
+
+const pair = (you: string, rival: string): ListScore | null => (Number(you) + Number(rival) > 0 ? { you: Number(you), rival: Number(rival) } : null);
+
+/** The viewer's rivalries with each one's 8-ball and 9-ball score, counted in the same query (no per-row request). */
+export async function listRivalries(db: Db, viewerId: string): Promise<RivalryListItem[]> {
+  const mine = `case when r.player_1_id = $1 then 1 else 2 end`;
+  const count = (type: string, mineWon: boolean) =>
+    `(select count(*) from games g where g.rivalry_id = r.id and g.deleted_at is null and g.game_type = '${type}' and g.winner_seat ${mineWon ? "=" : "<>"} ${mine})`;
+  const { rows } = await db.query<ListRow>(
+    `select ${COLUMNS},
+            ${count("8-ball", true)} as e_you, ${count("8-ball", false)} as e_rival,
+            ${count("9-ball", true)} as n_you, ${count("9-ball", false)} as n_rival
+       from ${FROM} where ${VISIBLE} order by r.created_at desc`,
     [viewerId],
   );
-  return rows.map(toRivalry);
+  return rows.map((row) => ({ ...toRivalry(row), eight: pair(row.e_you, row.e_rival), nine: pair(row.n_you, row.n_rival) }));
+}
+
+/** "14–11 in 8-ball · 3–5 in 9-ball"; the 9-ball part only when there are 9-ball games; null with no games at all. */
+export function scoreLine(item: { eight: ListScore | null; nine: ListScore | null }): string | null {
+  const parts: string[] = [];
+  const nine = item.nine ? `${item.nine.you}–${item.nine.rival} in 9-ball` : null;
+  if (item.eight) parts.push(`${item.eight.you}–${item.eight.rival} in 8-ball`);
+  else if (nine) parts.push("0–0 in 8-ball");
+  if (nine) parts.push(nine);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 /** Null when the rivalry doesn't exist or the viewer isn't in it: the two cases look the same, on purpose. */

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { listRivalries } from "@/lib/rivalries";
+import { listRivalries, scoreLine } from "@/lib/rivalries";
 
 export const metadata = { title: "Your rivalries · Pool Score Tracker" };
 
@@ -31,6 +31,7 @@ export default async function RivalriesPage() {
                   <Link href={`/rivalries/${rivalry.id}`}>
                     <div>
                       <b>{`You v ${rivalry.rivalName}`}</b>
+                      {scoreLine(rivalry) ? <small>{scoreLine(rivalry)}</small> : null}
                       {rivalry.rivalJoined ? null : <small>{`${rivalry.rivalName} hasn’t joined yet`}</small>}
                     </div>
                     <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

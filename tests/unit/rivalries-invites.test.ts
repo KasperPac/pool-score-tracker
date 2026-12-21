@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../../lib/db.ts";
-import { cleanRivalName, getRivalry, isLiveInviteOf, issueInvite, joinByInvite, listRivalries, lookupInvite, startRivalry } from "../../lib/rivalries.ts";
+import { cleanRivalName, getRivalry, isLiveInviteOf, issueInvite, joinByInvite, listRivalries, lookupInvite, scoreLine, startRivalry } from "../../lib/rivalries.ts";
+import { logGame } from "../../lib/games.ts";
 import { addPlayer } from "../helpers/pglite.ts";
 
 let db: Db;
@@ -128,5 +129,23 @@ describe("several rivalries (check 11) and re-issuing a link", () => {
     await issueInvite(db, alex, rivalryId);
     expect((await lookupInvite(db, null, first)).state).toBe("open");
     expect(await joinByInvite(db, blair, first)).toBe(rivalryId);
+  });
+});
+
+describe("the score line on Your rivalries (step 2.3, interface check I6, design review M1)", () => {
+  it("2.3 shows the viewer's count first, the 9-ball part only with 9-ball games, and nothing with no games", async () => {
+    const b = await addPlayer(db, `Blair ${Math.random()}`);
+    const eightOnly = (await startRivalry(db, a, "Eight"))!.rivalryId;
+    const both = (await startRivalry(db, a, "Both"))!.rivalryId;
+    const none = (await startRivalry(db, a, "None"))!.rivalryId;
+    const play = async (id: string, winner: "me" | "rival", gameType: "8-ball" | "9-ball") =>
+      logGame(db, a, id, { winner, gameType, wonBy: gameType === "8-ball" ? "clean_black" : "sank_nine", venueName: "The Royal", playedOn: "2026-12-21" }, new Date("2026-12-21T10:00:00Z"));
+    for (const w of ["me", "me", "rival"] as const) await play(eightOnly, w, "8-ball");
+    for (const w of ["me", "rival", "rival"] as const) await play(both, w, "9-ball");
+    await play(both, "me", "8-ball");
+    const lines = new Map((await listRivalries(db, a)).map((r) => [r.id, scoreLine(r)]));
+    expect(lines.get(eightOnly)).toBe("2–1 in 8-ball");
+    expect(lines.get(both)).toBe("1–0 in 8-ball · 1–2 in 9-ball");
+    expect(lines.get(none)).toBeNull();
   });
 });
