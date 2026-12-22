@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { activitySignature, type RivalryActivity } from "@/lib/rivalry-changes";
+import { activitySignature, changedLine, type RivalryActivity } from "@/lib/rivalry-changes";
+import { utcDay } from "@/lib/dates";
 import { TopBar } from "./top-bar";
 import { useOverrideStore } from "./added-games";
 import { useUndo } from "./undo-bar";
@@ -45,12 +46,17 @@ export function RivalryWatch({ rivalryId, signature, children }: { rivalryId: st
           const before = asked.current.split("|")[0];
           asked.current = now;
           // A new typed score or reset shows at once, from this answer (as a delete does); the page's own data reloads after it.
+          const today = utcDay();
+          const lines = {
+            "8-ball": activity.changes["8-ball"] ? changedLine(activity.changes["8-ball"], today) : null,
+            "9-ball": activity.changes["9-ball"] ? changedLine(activity.changes["9-ball"], today) : null,
+          };
           const latest = activity.latest;
           if (latest && !latest.byYou && latest.id !== before) {
             if (latest.kind === "reset" && activity.changes["8-ball"]?.id === latest.id && activity.changes["9-ball"]?.id === latest.id) {
-              setOverride({ gameType: "8-ball", you: 0, rival: 0, settled: true, reset: true });
+              setOverride({ gameType: "8-ball", you: 0, rival: 0, settled: true, reset: true, lines });
             } else if (latest.kind === "set_score" && activity.changes[latest.gameType]?.id === latest.id) {
-              setOverride({ gameType: latest.gameType, you: latest.you, rival: latest.rival, settled: true });
+              setOverride({ gameType: latest.gameType, you: latest.you, rival: latest.rival, settled: true, lines });
             }
           }
           refresh();

@@ -28,6 +28,8 @@ export interface TypedOverride {
   settled: boolean;
   /** The other player reset the rivalry (PST-1c): both types show 0–0 until the page's data arrives. */
   reset?: boolean;
+  /** The "Score set to … by …" / "Reset to 0–0 by …" line of each type, from the change check's answer (PST-1c); the page's own line replaces it when its data arrives. */
+  lines?: Record<GameType, string | null>;
 }
 type OverrideStore = [TypedOverride | null, Dispatch<SetStateAction<TypedOverride | null>>];
 const OverrideContext = createContext<OverrideStore | null>(null);
@@ -74,6 +76,13 @@ export function useOverrideStore(): OverrideStore {
 /** The typed score on screen before the server's own numbers have it, or null. */
 export function useTypedOverride(): TypedOverride | null {
   return useContext(OverrideContext)?.[0] ?? null;
+}
+
+/** The line under the score about the latest typed score or reset: the page's own, or the one from the other player's change just seen. */
+export function ChangedLine({ type, line }: { type: GameType; line: string | null }) {
+  const override = useTypedOverride();
+  const shown = override?.lines ? override.lines[type] : line;
+  return shown ? <p className="changed">{shown}</p> : null;
 }
 
 /** Drops a saved typed score once the page's server data has arrived (it comes with the new numbers). Runs when `data` is a new render. */

@@ -404,9 +404,11 @@ test.describe("PST-1c in a browser", () => {
     await typed(p.e, p.id, { you: 9, rival: 12 });
     await expect(page.locator(".hero .num").first()).toHaveText("12", { timeout: 3000 });
     await expect(page.locator(".hero .num").nth(1)).toHaveText("9");
+    await expect(page.locator(".changed")).toHaveText("Score set to 12–9 by Eden QA today", { timeout: 3000 });
     await p.e.post(`/api/rivalries/${p.id}/reset`, { data: { saveKey: key() } });
     await expect(page.locator(".hero .num").first()).toHaveText("0", { timeout: 3000 });
     await expect(page.locator(".hero .num").nth(1)).toHaveText("0");
+    await expect(page.locator(".changed")).toHaveText("Reset to 0–0 by Eden QA today", { timeout: 3000 });
     await p.e.dispose();
   });
 

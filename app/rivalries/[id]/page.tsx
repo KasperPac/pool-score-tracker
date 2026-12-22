@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
-import { AddedProvider, AddedSync, OverrideSync } from "@/components/added-games";
+import { AddedProvider, AddedSync, ChangedLine, OverrideSync } from "@/components/added-games";
 import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, LiveSwitch, HideWhenDeleted, PendingRows } from "@/components/live-score";
 import { EditScore, ManageRivalry } from "@/components/rivalry-actions";
 import { RivalryWatch } from "@/components/rivalry-watch";
@@ -94,7 +94,7 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
             <LiveSwitch base={`/rivalries/${id}`} type={type} />
             <LiveHero type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} viewerSeat={mine} rivalName={rivalry.rivalName} />
             <LiveState type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} rivalName={rivalry.rivalName} />
-            {change ? <p className="changed">{changedLine(change, today)}</p> : null}
+            <ChangedLine type={type} line={change ? changedLine(change, today) : null} />
             <EditScore rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={mine} type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} />
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
             {score.games > 0 || hasTypedPart(breakdown.typedIn) ? (
