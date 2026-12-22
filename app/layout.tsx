@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./poolscore-tokens.css"; // the design tokens, loaded once here (rule T1)
 import "./fonts.css";
 import "./screens.css";
+import { UndoProvider } from "@/components/undo-bar";
 
 export const metadata: Metadata = {
   title: "Pool Score Tracker",
@@ -17,7 +18,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <UndoProvider>{children}</UndoProvider>
+      </body>
     </html>
   );
 }

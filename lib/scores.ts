@@ -31,6 +31,8 @@ export interface Breakdown {
   venueNone: Tally;
   /** Games logged without a way of winning. */
   wonByNone: Tally;
+  /** PST-1c: the typed score minus the games counted, for each player (can be negative). Shown as "Typed in"; it is part of `overall`. */
+  typedIn: Tally;
 }
 
 interface CountRow {
@@ -44,7 +46,7 @@ interface CountRow {
 /** Overall wins, wins at each venue and wins by each "won by" value, for each player, in one type of game. */
 export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, type: GameType): Promise<Breakdown> {
   const codes = wonByCodes(type);
-  const empty: Breakdown = { overall: { you: 0, rival: 0, games: 0 }, venues: [], wonBy: codes.map((code) => ({ code, label: wonByListLabel(type, code), you: 0, rival: 0 })), venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 } };
+  const empty: Breakdown = { overall: { you: 0, rival: 0, games: 0 }, venues: [], wonBy: codes.map((code) => ({ code, label: wonByListLabel(type, code), you: 0, rival: 0 })), venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 }, typedIn: { you: 0, rival: 0 } };
   if (!isUuid(rivalryId)) return empty;
 
   const { rows } = await db.query<CountRow>(
@@ -54,7 +56,7 @@ export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, 
        from games g
        join rivalries r on r.id = g.rivalry_id
        left join venues v on v.id = g.venue_id
-      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3
+      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and g.deleted_at is null and g.game_type = $3
       group by v.id, v.name, g.won_by`,
     [viewerId, rivalryId, type],
   );
@@ -88,8 +90,18 @@ export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, 
       wonByNone.rival += rival;
     }
   }
+  const { rows: typed } = await db.query<{ you: number; rival: number }>(
+    `select case when r.player_1_id = $1 then a.seat1 else a.seat2 end as you, case when r.player_1_id = $1 then a.seat2 else a.seat1 end as rival
+       from score_adjustments a join rivalries r on r.id = a.rivalry_id
+      where a.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and a.game_type = $3`,
+    [viewerId, rivalryId, type],
+  );
+  const typedIn = { you: typed[0]?.you ?? 0, rival: typed[0]?.rival ?? 0 };
+  // A score never shows below 0 (typed 2–0 over five logged games, then all five deleted): the "Typed in" line still shows the difference.
+  overall.you = Math.max(0, overall.you + typedIn.you);
+  overall.rival = Math.max(0, overall.rival + typedIn.rival);
   const sorted = [...venues.values()].sort((a, b) => b.you + b.rival - (a.you + a.rival) || a.name.localeCompare(b.name) || a.venueId.localeCompare(b.venueId));
-  return { overall, venues: sorted, wonBy: empty.wonBy, venueNone, wonByNone };
+  return { overall, venues: sorted, wonBy: empty.wonBy, venueNone, wonByNone, typedIn };
 }
 
 /** A game taken off the page before the server has answered: what it was, from the viewer's side. */
@@ -135,7 +147,7 @@ function apply(breakdown: Breakdown, game: { winner: "me" | "rival"; venueId: st
   if (way) way[key] = move(way[key]);
   else wonByNone = { ...wonByNone, [key]: move(wonByNone[key]) };
   venues = venues.filter((entry) => entry.you + entry.rival > 0);
-  return { overall, venues, wonBy, venueNone, wonByNone };
+  return { overall, venues, wonBy, venueNone, wonByNone, typedIn: breakdown.typedIn };
 }
 
 /** The breakdown without the games just deleted, so the numbers drop at once (check 10). Games of the other type are ignored. */

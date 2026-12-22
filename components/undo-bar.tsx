@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { editGameRequest, undoDeleteRequest, type GamePayload } from "@/lib/save-game";
+import { UNDO_FAILED, undoRivalryChangeRequest } from "@/lib/rivalry-requests";
+import { editGameRequest, undoDeleteRequest, type FailureReason, type GamePayload } from "@/lib/save-game";
 import type { RemovedGame } from "@/lib/scores";
 
 /** How long the bar stays (the design rules' --toast-duration, 8000ms; N2). */
@@ -10,7 +11,9 @@ export const UNDO_MS = 8000;
 
 type Bar =
   | { kind: "deleted"; rivalryId: string; gameId: string }
-  | { kind: "edited"; rivalryId: string; gameId: string; before: GamePayload };
+  | { kind: "edited"; rivalryId: string; gameId: string; before: GamePayload }
+  // PST-1c: a typed score, a reset or a deleted rivalry; `text` is the bar's words ("Score set to 30–24").
+  | { kind: "rivalry"; rivalryId: string; eventId: string; text: string };
 
 const TEXT = { deleted: "Game deleted", edited: "Changes saved" } as const;
 
@@ -19,6 +22,8 @@ interface UndoApi {
   showDeleted: (game: RemovedGame & { rivalryId: string }) => void;
   /** A game was edited: the bar offers to put its old details back. */
   showEdited: (rivalryId: string, gameId: string, before: GamePayload) => void;
+  /** A typed score, reset or delete was made: the bar offers Undo of that change (for the player who made it). */
+  showRivalryChange: (rivalryId: string, eventId: string, text: string) => void;
   /** Asks the page for the server's newest numbers (after a one-tap log or a detail was saved). */
   refresh: () => void;
 }
@@ -43,7 +48,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState<(Bar & { n: number }) | null>(null);
   const [removed, setRemoved] = useState<RemovedGame[]>([]);
   const [refreshing, startRefresh] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<FailureReason | null>(null);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const undo = useRef<HTMLButtonElement | null>(null);
@@ -54,7 +59,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((next: Bar) => {
     counter.current += 1;
-    setFailed(false);
+    setFailed(null);
     setPaused(false);
     setBar({ ...next, n: counter.current });
   }, []);
@@ -65,6 +70,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       setRemoved((current) => [...(refreshing ? current.filter((entry) => entry.gameId !== game.gameId) : []), game]);
       show({ kind: "deleted", rivalryId, gameId: game.gameId });
       refresh();
+    },
+    showRivalryChange: (rivalryId, eventId, text) => {
+      show({ kind: "rivalry", rivalryId, eventId, text });
     },
     showEdited: (rivalryId, gameId, before) => {
       show({ kind: "edited", rivalryId, gameId, before });
@@ -98,12 +106,14 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     if (!bar || busy) return;
     setBusy(true);
     const result =
-      bar.kind === "deleted"
-        ? await undoDeleteRequest(bar.rivalryId, bar.gameId)
-        : await editGameRequest(bar.rivalryId, bar.gameId, bar.before);
+      bar.kind === "rivalry"
+        ? await undoRivalryChangeRequest(bar.rivalryId, bar.eventId)
+        : bar.kind === "deleted"
+          ? await undoDeleteRequest(bar.rivalryId, bar.gameId)
+          : await editGameRequest(bar.rivalryId, bar.gameId, bar.before);
     setBusy(false);
     if (!result.ok) {
-      setFailed(true);
+      setFailed(result.reason);
       return;
     }
     if (bar.kind === "deleted") setRemoved((current) => current.filter((entry) => entry.gameId !== bar.gameId));
@@ -125,7 +135,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             }}
             onBlur={() => setPaused(false)}
           >
-            <span>{failed ? "Couldn’t undo. Check your connection and try again." : TEXT[bar.kind]}</span>
+            <span>{failed ? UNDO_FAILED[failed] : bar.kind === "rivalry" ? bar.text : TEXT[bar.kind]}</span>
             <button type="button" ref={undo} aria-disabled={busy ? true : undefined} onClick={onUndo}>
               {failed ? "Try again" : "Undo"}
             </button>

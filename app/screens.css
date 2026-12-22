@@ -192,3 +192,20 @@ ul{list-style:none}
 .details .add .btn{width:auto;flex:none}
 .failed{margin-top:var(--space-5)}
 .failed .btn.second{margin-top:var(--space-3)}
+
+/* PST-1c additions (KAS-1770 design-spec). Tokens only (rule T2). */
+.edit-score{margin:var(--space-1) auto 0}
+.changed{text-align:center;color:var(--color-ink-muted);font-size:var(--text-detail);margin-top:var(--space-1)}
+.manage .list{margin-top:var(--space-3)}
+.manage .list button{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--space-8);padding:var(--space-2) 0;border-bottom:var(--border-control) solid var(--color-line);text-align:left}
+.manage .list button:hover{background:var(--color-surface)}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
+.scores .field label{display:flex;align-items:center;gap:var(--space-2);color:var(--color-ink);font-size:var(--text-body)}
+.scores .field input{height:var(--size-button);text-align:center;font-family:var(--font-score);font-size:var(--text-count);font-weight:var(--weight-semibold)}
+.sheet .body .lede{margin-top:var(--space-1);color:var(--color-ink-muted)}
+.sheet .body .lede + .lede{margin-top:var(--space-3)}
+.sheet .body .what{margin-top:var(--space-3)}
+.sheet .body .what li{padding:var(--space-2) 0;border-bottom:var(--border-control) solid var(--color-line)}
+.sheet .body .what li:first-child{border-top:var(--border-control) solid var(--color-line)}
+.confirm .top{padding-top:var(--space-3)}
+.confirm .foot{border-top:0}

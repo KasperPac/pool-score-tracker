@@ -8,6 +8,8 @@ Written by QA on 20 Dec 2026 (KAS-1544), before anything is built, from the 16 a
 
 **Revision 4 (22 Dec 2026, KAS-1723):** adds **PST-1b, one-tap game logging** (Kasper, 22 Dec 2026 02:19 UTC on KAS-1539), as the section "PST-1b: one-tap game logging", checks **T1 to T7**, steps **20.1 to 20.17**. PST-1b replaces outcome 1's check 3 and the parts of checks 4 and 8 that made pub, game type and "won by" required. The older steps that counted taps, timed a log with a stopwatch, opened a sheet to log, or needed a pub or "won by" before a game counted are marked **"Changed by PST-1b"**, with what now applies: 3.1 to 3.4, 4.1, 4.2, 5.1, 7.1 to 7.3, 14.1, 14.2, 16.2, 16.3, 18.2, 19.1 to 19.4, 19.12, 19.13. The R1 to R3 game tables and every number in them are unchanged: those games still have all their details, now filled in after the tap. New rivalry **R4** and player **E** for PST-1b. New open points O14 to O16; O2 and O10 are superseded.
 
+**Revision 5 (22 Dec 2026, KAS-1771):** adds **PST-1c, type the score, reset and delete a rivalry** (Kasper's conditions to accept, 22 Dec 2026 05:11 UTC), as the section "PST-1c: type the score, reset and delete a rivalry", checks **P1 to P23** (the `pitch` on KAS-1769, revision 1, word for word), steps **21.0 to 21.27**. New rivalries **R5** (A and E), **R6** (A and "Sam", never joined), **R7** (A and D), and on live a scratch rivalry **RL** that QA makes and deletes in the run. No earlier step or number changes. New open points O17 to O19.
+
 **Outcome (word for word):** A signed-in player starts a rivalry, invites their rival, and both log games at the table. Each sees the running score: overall, by venue and by how games were won, with 8-ball and 9-ball kept apart.
 
 **The "won by" values (exact; revision 2 from KAS-1549):**
@@ -362,6 +364,175 @@ Live-safe, PST-1b: 20.1, 20.2, 20.4 (a, b), 20.8, 20.11, 20.13.
 
 Every T check can be tested as something a user does and sees except **T7**, which is about the repository; it is checked on the checkout (20.16), as check 7 says.
 
+## PST-1c: type the score, reset and delete a rivalry (P1 to P23)
+
+Added in revision 5 (KAS-1771), from the `pitch` document on KAS-1769 (revision 1, 22 Dec 2026), Kasper's conditions to accept (22 Dec 2026 05:11 UTC): "Need to be able to revise scores (manually type the score), reset the rivalry, delete the rivalry". The 23 checks are numbered **P1 to P23** here, so they don't clash with checks 1 to 16, I1 to I19 or T1 to T7. Nothing in outcome 1 or PST-1b changes; the older steps still apply to games logged in R1 to R4.
+
+**Outcome (word for word):** Either player of a rivalry can type its score, reset it to 0–0, or delete it for both, each after a confirmation step and with the app's usual few-seconds Undo. Nothing else changes.
+
+**The checks (word for word):**
+
+*Typing the score*
+- **P1.** On a rivalry page, either player taps the score (or an "Edit score" control next to it), types the two numbers for the game type on screen (for example "You 12", "Tay 9") and saves. The score on screen shows 12–9 straight away, and the page stays where it is.
+- **P2.** Only whole numbers from 0 to 999 are accepted. A blank, a letter, a negative number or a decimal shows a plain message next to the box and the score does not change.
+- **P3.** Typing the 8-ball score leaves the 9-ball score as it was, and the other way round. "Your rivalries" shows the new score in that rivalry's score line.
+- **P4.** After a typed score of 12–9, tapping "I won" makes it 13–9. Deleting a game that was logged before the typed score takes one off that player's side (for example 12–9 becomes 11–9); Undo of that delete brings it back to 12–9.
+- **P5.** In the by-pub view and the how-won view, the difference between the typed score and the logged games shows as one "Typed in" line for each player, separate from "Not recorded", and every view adds up to the score at the top. With a typed score lower than the logged games, the "Typed in" line shows a minus and the totals still add up.
+- **P6.** Saving a typed score shows Undo for a few seconds; Undo puts the score and the breakdowns back exactly as they were.
+- **P7.** The other player sees the typed score within 5 seconds, with "Score set to 12–9 by <name>" and the date on the rivalry page.
+
+*Reset*
+- **P8.** Either player chooses "Reset rivalry" on the rivalry page. A confirmation names the rival and says the 8-ball and 9-ball scores go back to 0–0 and all games are removed for both players. "Cancel" changes nothing.
+- **P9.** After confirming, both scores show 0–0, the games list is empty, the by-pub and how-won views are empty, and any "Typed in" line is gone. Both players are still in the rivalry and the pub list still offers the rivalry's pubs.
+- **P10.** Undo after a reset brings back every game, its details and any typed score, exactly as before. Once Undo is gone, the reset stays.
+- **P11.** The other player sees 0–0 within 5 seconds, with "Reset to 0–0 by <name>" and the date. "Your rivalries" shows 0–0 for both.
+- **P12.** After a reset, one tap on "I won" logs a game and shows 1–0.
+
+*Delete*
+- **P13.** Either player chooses "Delete rivalry". A confirmation names the rival and the current score and says it will be gone for both players and can't be brought back once Undo has gone. "Cancel" changes nothing.
+- **P14.** After confirming, the player lands on "Your rivalries", the rivalry is no longer listed, and Undo shows for a few seconds. Undo brings the rivalry back with every game, typed score and both players, exactly as before.
+- **P15.** The other player no longer sees it in "Your rivalries". If they have it open, within 5 seconds or on their next tap they see "<name> deleted this rivalry" and a link to "Your rivalries"; nothing they tap logs a game into it.
+- **P16.** Once deleted, the rivalry's old address shows the same "not found" page as a rivalry that never existed, for both players and for anyone else, and an unused invite link for it shows the existing "this link doesn't work" message and adds nobody.
+- **P17.** Before the rival has joined, the player who started it can type the score, reset and delete it.
+
+*Privacy, failures and the repository*
+- **P18.** Only the two players of a rivalry can type its score, reset it or delete it. A signed-out visitor or a signed-in player who isn't in it gets the same "not found" answer as for a rivalry that doesn't exist, over the page and over a direct request, and nothing changes. Undo of a reset or delete works only for the player who did it.
+- **P19.** A player's other rivalries are untouched by typing a score, a reset or a delete in one rivalry.
+- **P20.** If a save fails (offline, server error, no answer), the player is told plainly, nothing has changed for either player, and they can try again. A repeated attempt never applies a change twice.
+- **P21.** The new controls and confirmations follow the approved design rules and tokens file (KAS-1550) and the design spec for this change, read from the tokens with no raw colours or sizes, and work at phone and laptop size with a keyboard and a screen reader.
+- **P22.** Any database change only adds (as the repository's migration rule requires); existing games, pubs and scores are unchanged by deploying it.
+- **P23.** Meets the repository's own rules and required checks: no new lint, type or test failures against `main`, QA's test script for PST-1c copied into `docs/test-scripts/PST-1.md`, and its automated steps tested with their step numbers in the test names.
+
+**How QA reads four words** (say if you want them read differently, open point O18):
+- **"Straight away"** (P1): the typed score is on screen within **300 ms** of Save, measured while the save request is held unanswered, as T1 (20.1).
+- **"The page stays where it is"** (P1): the same address, no page load, and once the score box has closed, the score is in the same place (≤ 1 px) and the scroll position unchanged, as 20.2.
+- **"A few seconds" of Undo** (P6, P10, P14): the app's existing bar, about **8 seconds** (I13). Undo is gone when the bar has gone, after a refresh and after leaving the page.
+- **"Within 5 seconds"** (P7, P11, P15): as check 5 (5.1), the other player's page shows the change within 5 seconds of the save, on a refresh **or** without one. QA records which. P15's "or on their next tap" is tested both ways.
+
+### Players and data for PST-1c
+
+Three fresh rivalries, so R1 to R4 keep their numbers (they are the "other rivalries" of P19). All names made up. Player **E (Eden QA)** is the test-copy player from PST-1b. On the live site, only the scratch rivalry RL is used (below).
+
+| Rivalry | Players | Used for |
+|---|---|---|
+| **R5** | A starts it typing "Eden"; **E** joins by the invite link before any game. A red, E yellow. | typing the score, reset, delete, the other player's view (P1 to P16, P18 to P20) |
+| **R6** | A starts it typing **"Sam"**; nobody joins; its invite link is never opened. | before the rival has joined, and the unused invite link (P16, P17) |
+| **R7** | A starts it typing "Dana"; **D** joins. | failure steps that must not touch R5 (P20) |
+| **RL** (live only) | live QA A starts it typing "Blair"; live QA B joins by the link. Made up by QA in the run; deleted at its end. | the live-safe steps. The existing live QA rivalry A–B is only looked at (P19), never typed, reset or deleted. |
+
+**R5's games, logged by one tap and details filled (PST-1b), before any typed score:**
+
+| Game | Logged by | Winner | Pub | Type | Won by |
+|---|---|---|---|---|---|
+| K1 | A | A | The Royal (typed new) | 8-ball | clean black |
+| K2 | E | E | The Royal | 8-ball | opponent conceded |
+| K3 | A | A | none | 8-ball | none |
+| K4 | E | E | Kings Cue (typed new) | 9-ball | sank the 9-ball |
+
+**R5's running numbers** (A is "You" on A's phone; on E's phone the sides swap):
+
+| After | 8-ball A–E | 8-ball by pub (A / E) | 8-ball how won (A / E) | 9-ball A–E |
+|---|---|---|---|---|
+| K1 to K4 (baseline S0) | **2–1** | The Royal 1 / 1; Not recorded 1 / 0 | A: clean black 1, Not recorded 1. E: opponent conceded 1 | **0–1** (Kings Cue 0 / 1; E sank the 9-ball 1) |
+| A types 8-ball **12–9** (S1) | **12–9** | The Royal 1 / 1; Not recorded 1 / 0; **Typed in 10 / 8** | A: clean black 1, Not recorded 1, **Typed in 10**. E: opponent conceded 1, **Typed in 8** | 0–1 unchanged |
+| A deletes K1 (S2) | **11–9** | The Royal 0 / 1; Not recorded 1 / 0; Typed in 10 / 8 | A: Not recorded 1, Typed in 10. E: as S1 | 0–1 |
+| Undo of that delete | **12–9** (= S1 exactly) | as S1 | as S1 | 0–1 |
+| A taps "I won", no details (K5) (S3) | **13–9** | The Royal 1 / 1; Not recorded 2 / 0; Typed in 10 / 8 | A: clean black 1, Not recorded 2, Typed in 10. E: as S1 | 0–1 |
+| E types 9-ball, on E's phone "You 6", "Alex QA 4" (S4) | 13–9 unchanged | as S3 | as S3 | **4–6** (Kings Cue 0 / 1; Typed in 4 / 5) |
+| A types 8-ball **1–0** (lower than the games) (S5) | **1–0** | The Royal 1 / 1; Not recorded 2 / 0; **Typed in −2 / −1** | A: clean black 1, Not recorded 2, **Typed in −2**. E: opponent conceded 1, **Typed in −1** | 4–6 |
+
+Each row adds up: by pub and how won, each player's lines (including "Not recorded" and "Typed in") sum to that player's number at the top. Step 21.4 puts S3 back before the reset steps (by typing 13–9), so the reset is tested on a rivalry with games, details, a pub list and a typed score in both game types.
+
+### Steps
+
+**21.0** Before anything: record, on A's phone, the 8-ball and 9-ball overall, by-pub and how-won numbers and the games list of **R1, R2, R3 and R4**, and "Your rivalries" for A, B, D and E (screenshots and text). These are the P19 baseline, compared in 21.25. Set up R5 with K1 to K4 (as the table), R6 with two games logged by A (G1: A won, 8-ball; G2: "Sam won", 8-ball; no details), and R7 with one game. Check S0 on both phones. `real-use`.
+
+**21.1** P1, A types the score. On A's phone (375 × 812), R5, 8-ball on screen, at S0. A taps the score (or the "Edit score" control; record which the build has), types **"You 12"** and **"Eden QA 9"** and saves, with the save request held unanswered for 5 seconds (Playwright route). Expected: the score reads **You 12, Eden QA 9** within 300 ms of Save, while the save is still unanswered; the page stays where it is (as in "How QA reads"); when the save answers it stays 12–9, and after a refresh it is still 12–9. Repeat on E's phone at 1920 × 1080 (E types the same 9-ball score in 21.5): either player can do it. `real-use`; `automated`: `21.1 typed score › either player types the score and it shows straight away`. `live-safe` (on RL).
+
+**21.2** P2, what is refused. In the score box, try each of these in one or both boxes and save: blank; `a`; `12a`; `-1`; `1.5`; `1,5`; `1e2`; `1000`; a space only; and, separately, the box left untouched. Expected each time: a plain message **next to the box** (record the words), the box marked for a screen reader (`aria-invalid` or the message tied to the box), nothing saved (no change on refresh, no "Score set" line, no request that changes data in the network log), and the score on screen unchanged. Then: `0` and `0`; `999` and `999`; `007` (record whether it is taken as 7 or refused; either is fine if it's plain): accepted, shown as typed. A crafted request with each refused value, sent with A's session past the form, is refused with a 4xx and changes nothing. Put S1 back afterwards (type 12–9). `real-use`; `automated`: `21.2 typed score › only whole numbers 0 to 999`.
+
+**21.3** P3, the other game type and the list. At S1, A switches to 9-ball: still **0–1**, no "Typed in" line, no "Score set" line in 9-ball (record if the line shows for both types). A's "Your rivalries" shows R5's score line with 12–9 (if the list shows only one game type, record which, and that it agrees with the rivalry page for that type). E's list, refreshed, the same with sides swapped. Later, at S4 (21.5), 8-ball is still 13–9. `real-use`; `automated`: `21.3 typed score › 8-ball and 9-ball are typed apart`. `live-safe` (on RL).
+
+**21.4** P4, games after a typed score. At S1, A deletes **K1** (logged before the typed score). Expected: **11–9**; then A presses the bar's **Undo**: **12–9**, K1 back with its pub and "won by" (S1 exactly). Then A taps **"I won"** (K5) and leaves the details: **13–9** (S3). E's refreshed phone agrees at each point. Also, on scratch games deleted afterwards: E taps "I won" at S3: 13–10; E deletes it: 13–9. And A edits K2's winner to A (and back): the score moves by one on each side and back. Expected numbers in each view as in the table. `real-use`; `automated`: `21.4 typed score › later games, deletes and Undo move it from there`. `live-safe` (on RL).
+
+**21.5** P5, the breakdowns. At S3 (8-ball) and S4 (9-ball), A and E each open the by-pub and the how-won view, on phone and laptop. Expected: exactly the numbers in the table, a single **"Typed in"** line per player (one row or one value per player, not one per save), labelled "Typed in", shown **apart** from "Not recorded" and never merged with it, never offered as a pub or a way to win in the details; each player's lines sum to the score at the top. Then A types **1–0** in 8-ball (S5). Expected: Typed in **−2** for A and **−1** for E (a minus sign, not a hyphen read as a dash; record the character), the other lines unchanged, and the sums still 1 and 0. Nothing shows NaN, blank or a negative score at the top. `real-use`; `automated`: `21.5 typed score › "Typed in" makes every view add up, including a minus`.
+
+**21.6** P6, Undo of a typed score. At S5, A types **20–20** and presses the bar's **Undo** (within the 8 seconds). Expected: the score, both breakdowns (including the −2 and −1) and the "Score set" line are back **exactly** as at S5 (compare the text of the score, both views and the line before and after), on A's phone and, refreshed, on E's. The bar reads as the app's other bars (record its words) with Undo; it does not cover the score or the winner buttons (I13). Then A types **13–9** and lets the bar go: S3's numbers, with Typed in 10 / 8 (this is the state the reset steps start from; record it). Undo is not offered after a refresh. `real-use`; `automated`: `21.6 typed score › Undo puts score and breakdowns back`. `live-safe` (on RL).
+
+**21.7** P7, the other player. E has R5 open on E's phone, not refreshed. A types 8-ball 12–9 (in 21.1). Expected: within 5 seconds of A's save, E's page shows **Alex QA 12, You 9** (sides swapped on E's phone) and **"Score set to 12–9 by Alex QA"** with today's date (record the exact text, where it sits, and whether a refresh was needed; P7's "12–9" is the score as written in the line: record whether the line is in A's order or E's on E's phone). On A's own phone, record what the line says (for example "by you"). After E types 9-ball in 21.5, A sees "Score set to 4–6 by Eden QA" (or as the build orders it) in 9-ball within 5 seconds. Timed from the save's answer. `real-use`; `automated`: `21.7 typed score › the rival sees it with who and when`. `live-safe` (A and B on RL).
+
+**21.8** P8, the reset confirmation. **E** (the joiner, to show either player can), R5 at S3 with the 9-ball S4 score, chooses **"Reset rivalry"**. Expected: a confirmation that names the rival (**"Alex QA"**) and says the 8-ball **and** 9-ball scores go back to 0–0 and **all games are removed for both players** (record the words); focus moves into it and stays there; it has **Cancel**. E presses Cancel: nothing changes (score, games, breakdowns, list, A's phone; no request that changes data in the network log). Repeat with Escape and, if the confirmation has one, the close button or a tap outside: each changes nothing. `real-use`; `automated`: `21.8 reset › confirmation names the rival, Cancel changes nothing`. `live-safe` (Cancel only, on RL).
+
+**21.9** P9, after a reset. E confirms the reset. Expected on E's phone: 8-ball **0–0** and 9-ball **0–0**; the games list empty (the app's empty state, I11); by-pub and how-won empty in both types, **no "Typed in" line**, no "Not recorded" line; no error state. Both players still in the rivalry: E's top bar "You v Alex QA", A's "You v Eden QA" (no "hasn't joined yet"), marks unchanged (A red, E yellow). The pub list in the details after a scratch tap still offers **The Royal** and **Kings Cue** (the scratch game is then deleted, back to 0–0). `real-use`; `automated`: `21.9 reset › scores, games and breakdowns empty, players and pubs kept`. `live-safe` (on RL).
+
+**21.10** P10, Undo of a reset. Before 21.9's confirm, save the text of R5's 8-ball and 9-ball scores, both breakdowns in both types, every game in the list with its winner, date, pub, type, "won by" and any "edited by" mark, and the "Score set" lines (state S3/S4). E resets and presses **Undo** within the 8 seconds. Expected: every one of those back **exactly** (compare the saved text), on E's phone and, refreshed, on A's: games K2 to K5 and K1 with all details, Typed in 10 / 8 and 4 / 5. Then E resets again and lets the bar go; after 8 seconds, a refresh and leaving and coming back: **0–0**, nothing back. `real-use`; `automated`: `21.10 reset › Undo restores everything; after it, the reset stays`. `live-safe` (on RL).
+
+**21.11** P11, the other player after a reset. A has R5 open, not refreshed, during 21.10's final reset. Expected: within 5 seconds, A's page shows 0–0 in both types and **"Reset to 0–0 by Eden QA"** with today's date (record the words and whether a refresh was needed). A's and E's "Your rivalries" show R5 at **0–0**. A's page shows no Undo for E's reset. `real-use`; `automated`: `21.11 reset › the rival sees 0–0 with who and when`. `live-safe` (on RL).
+
+**21.12** P12, a game after a reset. A taps **"I won"** once (K6, no details). Expected: **You 1, Eden QA 0**, one game in the list, no "Typed in" line, breakdowns 1 under "Not recorded" (or as T5 allows); E sees 0–1 from E's side. The type is 8-ball (record the default after a reset). `real-use`; `automated`: `21.12 reset › one tap after a reset shows 1–0`. `live-safe` (on RL).
+
+**21.13** P13, the delete confirmation. Before deleting, make R5 worth bringing back: A types 9-ball **3–2**, logs K7 ("Eden QA won", Kings Cue, 8-ball, Foul on the black). Save its full text as in 21.10 (state S6: 8-ball 1–1, 9-ball 3–2). A chooses **"Delete rivalry"**. Expected: a confirmation that names the rival (**"Eden QA"**), the **current score** (record which type or types it names; the one on screen at least), says it will be **gone for both players** and **can't be brought back once Undo has gone** (record the words); focus inside; **Cancel**, Escape and any close button each change nothing (as 21.8). Delete is set apart from Reset so one can't be pressed for the other by a slip (record their places and labels). `real-use`; `automated`: `21.13 delete › confirmation names the rival and the score, Cancel changes nothing`. `live-safe` (Cancel only, on RL).
+
+**21.14** P14, deleting and Undo. E has R5 open on E's phone (for 21.15). A confirms. Expected: A lands on **"Your rivalries"**, R5 isn't listed, and a bar with **Undo** shows. A presses Undo within the 8 seconds. Expected: R5 is listed again; opening it shows S6 **exactly** (compare the saved text: every game with its details, both typed scores, the "Score set" and "Reset" lines, both players and their marks); E's refreshed phone shows R5 in E's list and the same page. A crafted Undo request from **E's** session for A's delete is refused (P18, 21.18). `real-use`; `automated`: `21.14 delete › lands on the list; Undo brings it all back`. `live-safe` (on RL).
+
+**21.15** P15, the other player after a delete. E has R5 open, not refreshed. A deletes again and lets the bar go. Expected: (a) without E tapping, within 5 seconds, E sees **"Alex QA deleted this rivalry"** and a link to **"Your rivalries"** (record whether it appeared by itself or only on the next tap); (b) on a second run of this step, E taps **"I won"** before seeing the message, after A's delete but **before** A's Undo bar has gone; E is told it was deleted, the score doesn't stay up, and nothing is "saved"; then A presses Undo: R5 comes back with **no** game from E's tap (games list as S6). Then A deletes it again and lets it go. (c) E taps every other control still on screen (the other winner button, a game's edit, details, the score box, Reset): each shows the deleted message, none saves. E's "Your rivalries" no longer lists R5. `real-use`; `automated`: `21.15 delete › the rival is told and can't log into it`.
+
+**21.16** P16, the old address and invite. With R5 deleted for good (21.15): open R5's address, and its score page and a game's address if the build has them, as **A**, **E**, **C** (signed in, never in it) and a **signed-out** visitor; then open a rivalry address with a **made-up id of the same shape** as each of the same four. Expected: for each person, the deleted rivalry's page is **the same** as the made-up one: same visible text, same title, same HTTP status (record it), no names, pubs, scores or dates of R5 in the page or any network response (words as 12.1). For **R6** after its delete (21.17): its **unused invite link**, opened signed in as **D** and signed out, shows the existing **"this link doesn't work"** message (the same as a made-up invite link; compare), D's "Your rivalries" is unchanged, and nobody is added. `real-use`; `automated`: `21.16 delete › old address is not found for everyone; unused invite doesn't work`. `live-safe` (on RL after its delete: A, B, C and signed out; RL's invite was used, so the unused-invite part is test copy only).
+
+**21.17** P17, before the rival has joined. On **R6** ("You v Sam", never joined, G1 and G2 → 8-ball 1–1), A: types 8-ball **5–3** (shows 5–3, Typed in 4 / 2); resets (the confirmation names **"Sam"**; Undo brings back G1, G2 and 5–3; reset again: 0–0); taps "I won" (1–0); deletes (the confirmation names "Sam" and the score; Undo brings it back; delete again and let it go). Expected: every control offered and working for A with no rival joined; no message about a missing rival. Then 21.16's invite part. `real-use`; `automated`: `21.17 before join › the starter can type, reset and delete`. `live-safe` (on a live scratch rivalry A starts with "Sam QA", never joined, deleted at the end).
+
+**21.18** P18, only the two players. (a) As **C**, open R5 (before its delete) and look for the score box, Reset and Delete: C sees the same "not found" page as a made-up id (as 21.16), with no controls. (b) Replay, with **C's** session and then with **no session**, each request A's and E's phones made to type the score, reset, delete, and Undo a reset and a delete (copied from their network logs). Expected: each answered the **same** way as the same request for a made-up rivalry id (status and body; record them), and nothing changes: A's and E's refreshed pages, scores, breakdowns and lists as before. (c) Replay **E's** Undo of E's reset with **A's** session, and A's Undo of A's delete with **E's** session: refused; nothing restored. (d) As **E** (not in R1), replay the type, reset and delete requests against **R1**: the made-up-id answer; R1 unchanged. `real-use`; `automated`: `21.18 access › only the two players can type, reset or delete; Undo only by who did it`. `live-safe` ((a) and the signed-out part of (b), on RL).
+
+**21.19** P19, other rivalries. After each of 21.1 (type), 21.10 (reset) and 21.15 (delete), A opens **R1, R2, R3 and R4** and A's "Your rivalries"; E opens R4. Expected: every number, game and pub exactly as recorded in 21.0, in both types; R7 (A and D) unchanged; R1's venue list has no pub of R5's that it didn't have. On live: the existing live QA rivalry A–B is unchanged by everything done on RL (compare with its numbers at the start of the run). `real-use`; `automated`: `21.19 separation › one rivalry's type, reset and delete leave the others`. `live-safe` (the QA rivalry, look only).
+
+**21.20** P20, a failed save, offline. On **R7**, D (375 × 812) sets the network off (`context.setOffline(true)`, after checking `navigator.onLine` is true, as 14.4) and in turn: types a score; confirms a reset; confirms a delete. Expected each time: a plain message that it **wasn't** done (record the words; it may name the connection here), the score, games and list **as before** on D's screen (any number shown at once goes back), and a way to **try again**; with the network back, try again does it once. A, refreshed, sees the change only after the try again. For the delete, D is not moved to "Your rivalries" until it has worked. Put R7 back afterwards (Undo or type its score again). `real-use`; `automated`: `21.20 failures › offline type, reset and delete change nothing and can be tried again`. `live-safe` (typing only, on RL: nothing is saved while offline).
+
+**21.21** P20, a server error and no answer. On R7, make each of the three saves (and the Undo of a reset and of a delete) fail with a **500** (Playwright route), then separately with **no answer** (held until the app gives up; record how long). Expected: as 21.20, never "saved", no spinner forever, and a server error or time-out is **not** blamed on the connection (open point O13 applies). Remove the route and try again: done once. `real-use`; `automated`: `21.21 failures › server error and time-out change nothing`.
+
+**21.22** P20, never twice. On R7: (a) D's typed score reaches the server but its answer is dropped (pass the request on, fail the response); D tries again. Expected: one "Score set" line, and Undo puts back the score from **before** the first attempt. (b) D's reset answer is dropped; in between, A logs a game on A's phone; D tries again. Expected: record whether A's new game survives (it was logged after the first reset reached the server); in any case the reset is applied once: no second reset, one "Reset" line, and the score matches the games list on both phones after refresh. (c) D's delete answer is dropped; D tries again: one delete, D on "Your rivalries"; D's Undo brings R7 back once, whole. (d) A double tap on each confirm button and on Save: one change. `real-use`; `automated`: `21.22 failures › a repeated attempt never applies a change twice`.
+
+**21.23** P21, the screens. On each new screen and state (the score box, its refused-value message, the reset and delete confirmations, the Undo bars, the "Score set" / "Reset" lines, the "deleted this rivalry" message, the failure messages), at **375 × 812 and 1920 × 1080**: axe (as in Markers) with no critical or serious items; Tab and Shift+Tab: every control reachable in a sensible order, focus visible, Enter and Space work, focus held inside an open confirmation and returned to the control that opened it on Cancel; the score box's two fields have labels a screen reader reads with the player's name ("You", "Eden QA"); the confirmations have a dialog role and a name; the new score, the message and the bar are announced (live region) or readable where they changed (record what the build does). Tap targets at least 44 × 44, text at least 15 px, no sideways scroll at 320 px (I17); red and yellow only as round marks (I8). Side by side with the **approved PST-1c design** (`design-spec` from KAS-1770, once approved: open point O17) at both sizes, and its wording word for word. `real-use`.
+
+**21.24** P21, tokens. On the checkout: every colour, size, space, radius and font in the new controls' styles comes from the tokens file of KAS-1550 (S10's tokens, I18): grep the files the branch adds or changes for raw colour values (`#`hex, `rgb(`, `hsl(`, named colours) and raw sizes in `px` / `rem` outside the tokens file; each hit is a finding unless it is a token's own definition. In the running app, the computed colours of the new controls match token values. `automated`; `real-use` (computed styles).
+
+**21.25** P22, deploying changes no data. (a) On the checkout: every migration the branch adds only adds (new tables, columns, indexes, policies or functions); no `DROP`, `TRUNCATE`, `DELETE`, `UPDATE` of existing rows, renamed or retyped column, or `NOT NULL` added to an existing column without a default; migrations already on `main` unchanged (`git diff` shows none edited). (b) On the test copy: the 21.0 record of R1 to R4 (taken on the branch's preview **before** its database change is applied, or on `main`'s preview if that's how the test copy is set up; record which) equals the same record **after** the change is applied and the branch is running: every game, pub, score and breakdown. `automated` ((a)); `real-use` ((b)).
+
+**21.26** P23, the repository. Step 0.2 on `origin/main` and the branch: install from the lockfile without install scripts, type-check, lint and every test suite (`--maxWorkers=2`); counts compared, nothing new failing. `docs/test-scripts/PST-1.md` on the branch contains this PST-1c section matching this document. Every step marked `automated` in 21.1 to 21.22 has a test whose name **starts with its step number** (as named here, or the completion report maps it), present, not skipped, running, and asserting what the step says. Every workflow in `.github/workflows/` would pass; `CLAUDE.md`, `AGENTS.md` and `README.md` followed. `automated`.
+
+**21.27** Live, the scratch rivalry (after the merge, in the live check). Live QA A starts **RL** typing "Blair"; live QA B joins by its link (no account is created). A logs two games with one tap and deletes nothing else. Then the live-safe parts of 21.1, 21.3, 21.4, 21.6 to 21.14, 21.16 to 21.20, in that order, on RL and a "Sam QA" scratch rivalry only. Finally A deletes RL and the "Sam QA" rivalry for good and lets Undo go; A's and B's "Your rivalries" are back to what they were at the start of the run, and the existing live QA rivalry is unchanged (21.19). Never type, reset or delete the existing live QA rivalry or anything that isn't QA's. `live-safe`.
+
+### Coverage, PST-1c
+
+| Check | Steps |
+|---|---|
+| P1 either player types the score; shows straight away; page stays | 21.1 |
+| P2 whole numbers 0 to 999 only; plain message by the box; no change | 21.2 |
+| P3 8-ball and 9-ball typed apart; "Your rivalries" shows it | 21.3, 21.5 |
+| P4 later games, deletes and Undo move the typed score | 21.4 |
+| P5 one "Typed in" line, apart from "Not recorded"; views add up; minus | 21.5 |
+| P6 Undo of a typed score, exactly | 21.6 |
+| P7 the rival sees it within 5 s, "Score set to … by", date | 21.7 |
+| P8 reset confirmation names rival, says what's lost; Cancel | 21.8 |
+| P9 after reset: 0–0 both types, empty lists and views, players and pubs kept | 21.9 |
+| P10 Undo of a reset, exactly; after it, the reset stays | 21.10 |
+| P11 the rival sees 0–0 within 5 s, "Reset to 0–0 by", date; lists 0–0 | 21.11 |
+| P12 one tap after a reset shows 1–0 | 21.12 |
+| P13 delete confirmation names rival and score, says gone for both; Cancel | 21.13 |
+| P14 lands on "Your rivalries"; Undo brings everything back | 21.14 |
+| P15 the rival is told, link to the list, can't log into it | 21.15 |
+| P16 old address "not found" like a made-up one; unused invite doesn't work | 21.16, 21.17 |
+| P17 before the rival joins, the starter can do all three | 21.17 |
+| P18 only the two players; signed out and others get "not found"; Undo by who did it | 21.18, 21.14 |
+| P19 other rivalries untouched | 21.0, 21.19 |
+| P20 offline, server error, no answer; nothing changed; try again; never twice | 21.20, 21.21, 21.22 |
+| P21 design rules, tokens, design spec, phone and laptop, keyboard, screen reader | 21.23, 21.24 |
+| P22 database change only adds; data unchanged by deploying | 21.25 |
+| P23 repository rules, checks, the script in the repository, step numbers in test names | 21.26, 0.2 |
+
+Live-safe, PST-1c (on RL and a "Sam QA" scratch rivalry only, 21.27): 21.1, 21.3, 21.4, 21.6, 21.7, 21.8 (Cancel), 21.9, 21.10, 21.11, 21.12, 21.13 (Cancel), 21.14, 21.16 (address part), 21.17, 21.18 ((a), signed-out (b)), 21.19 (look only), 21.20 (typing only).
+
+**What isn't something a user does and sees:** **P22** (that a database change only adds) and **P23** (the repository's rules and checks) are checked on the checkout (21.25 (a), 21.26). P22's second half, "existing games, pubs and scores are unchanged by deploying it", is also checked as a user on the test copy (21.25 (b)). P21's "read from the tokens with no raw colours or sizes" is partly a code check (21.24). Every other check is tested through the interface.
+
 ## Coverage
 
 | Check | Steps |
@@ -407,13 +578,14 @@ Every T check can be tested as something a user does and sees except **T7**, whi
 
 Also: side by side with every approved picture 18.2; approved wording 18.3.
 
-Live-safe steps: 1.2, 1.3, 2.3, 5.1, 6.2, 10.3, 13.1, 14.1, 15.1, 17.3, 19.15, 19.19; PST-1b: 20.1, 20.2, 20.4 (a, b), 20.8, 20.11, 20.13.
+Live-safe steps: 1.2, 1.3, 2.3, 5.1, 6.2, 10.3, 13.1, 14.1, 15.1, 17.3, 19.15, 19.19; PST-1b: 20.1, 20.2, 20.4 (a, b), 20.8, 20.11, 20.13; PST-1c: see "Live-safe, PST-1c" (21.27, on QA's own scratch rivalries only).
 
 ## Environment needs (for the PR's Environment section)
 
 - A test copy of the branch QA can reach (open point O1), with its address and how to prove its commit.
 - Every setting the app needs (database, sign-in service, secret for sessions) on the test copy and on live, and the database changes applied to both.
 - Whether sign-up sends a confirmation email (open point O4).
+- PST-1c: any database change the branch adds, applied to the test copy **after** QA has recorded R1 to R4 (21.0, 21.25 (b); open point O19), and to live before the merge.
 - QA accounts A to D on the test copy, and A, B and C plus a QA rivalry A–B on live (open point O5).
 
 ## Open points for the Delivery Manager
@@ -438,4 +610,7 @@ Live-safe steps: 1.2, 1.3, 2.3, 5.1, 6.2, 10.3, 13.1, 14.1, 15.1, 17.3, 19.15, 1
 - **O14, a quick second tap (revision 4).** T4 says a game is never counted twice through the save key. It doesn't say whether two quick taps on "I won" are two games or one. 20.10 (d) records what the build does. Recommend: each tap is a game (two games can't really be logged within half a second at the table, but an accidental double tap is undone with the bar's Undo); say if a quick double tap should count once.
 - **O15, QA's readings (revision 4).** "Straight away" is read as within 300 ms of the tap while the save is still unanswered. "Logs nothing extra" with "pub may stay empty" is read as: the details don't record the last game's pub (or any "won by") unless the player taps it, which withdraws I2's "last venue chosen". Say if either should be read differently.
 - **O16, PST-1b screens (revision 4).** The approved screens (S10) show logging as a sheet. 20.15 compares the rivalry page after a tap side by side and word for word only once PST-1b screens are approved; until then QA checks T1 to T6 as written and reports what the page shows, with screenshots.
+- **O17, PST-1c screens (revision 5).** The design for PST-1c (KAS-1770) is still being made. 21.23 compares side by side and word for word with it once Kasper has approved it; until then QA checks P1 to P20 as written and reports what the screens show, with screenshots. The exact words of the messages and confirmations are recorded, not failed, unless they miss what P2, P8, P13 or P15 require.
+- **O18, QA's readings (revision 5).** "Straight away" is within 300 ms of Save while the save is unanswered; "a few seconds" of Undo is the existing 8-second bar; "within 5 seconds" for the other player is as check 5, with or without a refresh, recorded either way. On the rival's phone, "Score set to 12–9" is accepted in either player's order as long as it is clear who has which (21.7). Say if any should be read differently.
+- **O19, data before and after the database change (revision 5).** P22's "existing games, pubs and scores are unchanged by deploying it" can only be seen if QA records R1 to R4 before the change is applied to the test copy. Recommend the Delivery Manager applies PST-1c's database change to the test copy only after QA confirms the 21.0 record is taken (or the test copy keeps `main`'s database until then). Otherwise 21.25 (b) is "not verified".
 

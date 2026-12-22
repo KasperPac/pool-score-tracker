@@ -78,3 +78,19 @@ describe("editing a game, and the save key", () => {
     expect(NOT_SAVED.gone.rest).toMatch(/no longer exists/);
   });
 });
+
+describe("a failed Undo of a typed score, reset or delete (O13)", () => {
+  it("21.20 names the real cause: connection, time-out or the server", async () => {
+    const { undoRivalryChangeRequest, UNDO_FAILED } = await import("../../lib/rivalry-requests.ts");
+    const answer = (status: number) => (async () => new Response("{}", { status })) as unknown as typeof fetch;
+    expect(await undoRivalryChangeRequest("r", "e", answer(200))).toEqual({ ok: true });
+    expect(await undoRivalryChangeRequest("r", "e", answer(500))).toEqual({ ok: false, reason: "server" });
+    expect(await undoRivalryChangeRequest("r", "e", answer(401))).toEqual({ ok: false, reason: "signed-out" });
+    expect(await undoRivalryChangeRequest("r", "e", (async () => { throw new TypeError("x"); }) as unknown as typeof fetch)).toEqual({ ok: false, reason: "offline" });
+    const never = ((_: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("abort"))))) as unknown as typeof fetch;
+    expect(await undoRivalryChangeRequest("r", "e", never, 10)).toEqual({ ok: false, reason: "slow" });
+    expect(UNDO_FAILED.server).toContain("on our side");
+    expect(UNDO_FAILED.slow).toContain("in time");
+    expect(UNDO_FAILED.offline).toContain("connection");
+  });
+});

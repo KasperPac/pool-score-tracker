@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
-import { AddedProvider, AddedSync } from "@/components/added-games";
+import { AddedProvider, AddedSync, ChangedLine, HideWhenReset, OverrideSync } from "@/components/added-games";
 import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, LiveSwitch, HideWhenDeleted, PendingRows } from "@/components/live-score";
-import { UndoProvider } from "@/components/undo-bar";
+import { EditScore, ManageRivalry } from "@/components/rivalry-actions";
+import { RivalryWatch } from "@/components/rivalry-watch";
+import { hasTypedPart } from "@/components/score-view";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
 import { dayLabel, dayName, utcDay } from "@/lib/dates";
@@ -10,6 +12,7 @@ import { db } from "@/lib/db";
 import { isGameType, wonByListLabel, type GameType } from "@/lib/game-options";
 import { lastGameType, listLatestGames, listVenues, type GameRow } from "@/lib/games";
 import { getRivalry } from "@/lib/rivalries";
+import { activitySignature, changedLine, getRivalryActivity } from "@/lib/rivalry-changes";
 import { getBreakdown } from "@/lib/scores";
 
 export const metadata = { title: "Pool Score Tracker" };
@@ -58,24 +61,28 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
   const showAll = all === "1";
   // The other type's score comes too (its totals only, no names), so the page can move to it at the tap on the switch, before the address has changed.
   const other: GameType = type === "8-ball" ? "9-ball" : "8-ball";
-  const [breakdown, games, venues, otherBreakdown, otherGames] = await Promise.all([
+  const [breakdown, games, venues, otherBreakdown, otherGames, activity] = await Promise.all([
     getBreakdown(db(), player.id, id, type),
     listLatestGames(db(), player.id, id, type, showAll ? null : LATEST_GAMES),
     listVenues(db(), player.id, id),
     getBreakdown(db(), player.id, id, other),
     listLatestGames(db(), player.id, id, other, showAll ? null : LATEST_GAMES),
+    getRivalryActivity(db(), player.id, id),
   ]);
   const today = utcDay();
   const mine = rivalry.viewerSeat;
   const theirs = rivalry.viewerSeat === 1 ? 2 : 1;
   const score = breakdown.overall;
   const knownIds = games.map((game) => game.id);
+  const change = activity?.changes[type] ?? null;
+  const summary = (b: typeof breakdown) => ({ you: b.overall.you, rival: b.overall.rival, games: b.overall.games, typed: hasTypedPart(b.typedIn) });
   const knownIdsByType = { [type]: knownIds, [other]: otherGames.map((game) => game.id) } as Record<GameType, string[]>;
 
   return (
-    <UndoProvider>
-      <AddedProvider>
+    <AddedProvider>
+      <RivalryWatch rivalryId={id} signature={activity ? activitySignature(activity) : ""}>
       <AddedSync knownIds={knownIds} />
+      <OverrideSync data={breakdown} />
       <TopBar
         back={{ href: "/rivalries", label: "Rivalries" }}
         title={`You v ${rivalry.rivalName}`}
@@ -85,22 +92,25 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
         <div className="desk">
           <div className="col">
             <LiveSwitch base={`/rivalries/${id}`} type={type} />
-            <LiveHero type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} viewerSeat={mine} rivalName={rivalry.rivalName} />
-            <LiveState type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} rivalName={rivalry.rivalName} />
+            <LiveHero type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} viewerSeat={mine} rivalName={rivalry.rivalName} />
+            <LiveState type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} rivalName={rivalry.rivalName} />
+            <ChangedLine type={type} line={change ? changedLine(change, today) : null} />
+            <EditScore rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={mine} type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} />
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
-            {score.games > 0 ? (
-              <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
+            {score.games > 0 || hasTypedPart(breakdown.typedIn) ? (
+              <HideWhenReset><Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
                 <span>See the full score</span>
                 <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7.5 4l6 6-6 6" />
                 </svg>
-              </Link>
+              </Link></HideWhenReset>
             ) : null}
             {rivalry.rivalJoined ? null : (
               <div className="pending">
                 <p>{`${rivalry.rivalName} hasn’t joined yet. You can log games now; ${rivalry.rivalName} sees them after joining.`}</p>
               </div>
             )}
+            <HideWhenReset>
             {games.length === 0 ? <PendingRows type={type} knownIds={knownIds} rivalName={rivalry.rivalName} viewerSeat={mine} today={today} empty /> : null}
             {games.length > 0 ? (
               <HideWhenDeleted ids={games.map((game) => game.id)}>
@@ -150,13 +160,15 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
               </section>
               </HideWhenDeleted>
             ) : null}
+            </HideWhenReset>
+            <ManageRivalry rivalryId={id} rivalName={rivalry.rivalName} eight={summary(type === "8-ball" ? breakdown : otherBreakdown)} nine={summary(type === "9-ball" ? breakdown : otherBreakdown)} />
           </div>
           <div className="col wide-only">
-            <LiveBreakdown type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} />
+            <LiveBreakdown type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} />
           </div>
         </div>
       </main>
-      </AddedProvider>
-    </UndoProvider>
+      </RivalryWatch>
+    </AddedProvider>
   );
 }

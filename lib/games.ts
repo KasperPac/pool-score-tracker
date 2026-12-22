@@ -43,7 +43,7 @@ export async function listVenues(db: Db, viewerId: string, rivalryId: string): P
        from venues v
        join rivalries r on r.id = v.rivalry_id
        left join lateral (select max(g.created_at) as last_used from games g where g.venue_id = v.id and g.deleted_at is null) used on true
-      where v.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)
+      where v.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null
       order by used.last_used desc nulls last, v.created_at desc, v.id`,
     [viewerId, rivalryId],
   );
@@ -71,7 +71,7 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
        from games g
        join rivalries r on r.id = g.rivalry_id
        left join venues v on v.id = g.venue_id
-      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3
+      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and g.deleted_at is null and g.game_type = $3
       order by g.played_on desc, g.created_at desc
       limit $4`, // null: no limit
     [viewerId, rivalryId, type, limit],
@@ -96,7 +96,7 @@ export async function lastGameType(db: Db, viewerId: string, rivalryId: string):
   const { rows } = await db.query<{ game_type: GameType }>(
     `select g.game_type
        from games g join rivalries r on r.id = g.rivalry_id
-      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null
+      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and g.deleted_at is null
       order by g.created_at desc, g.id
       limit 1`,
     [viewerId, rivalryId],
@@ -107,16 +107,20 @@ export async function lastGameType(db: Db, viewerId: string, rivalryId: string):
 /** Wins of each side, and games played, in one type of game. */
 export async function getScore(db: Db, viewerId: string, rivalryId: string, type: GameType): Promise<Score & { games: number }> {
   if (!isUuid(rivalryId)) return { you: 0, rival: 0, games: 0 };
-  const { rows } = await db.query<{ you: string; rival: string }>(
+  // The score is the counted games plus any typed score (PST-1c), never below 0; `games` counts only real games.
+  const { rows } = await db.query<{ you: string; rival: string; adj_you: number | null; adj_rival: number | null }>(
     `select count(*) filter (where g.winner_seat = case when r.player_1_id = $1 then 1 else 2 end) as you,
-            count(*) filter (where g.winner_seat <> case when r.player_1_id = $1 then 1 else 2 end) as rival
-       from games g join rivalries r on r.id = g.rivalry_id
-      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3`,
+            count(*) filter (where g.winner_seat <> case when r.player_1_id = $1 then 1 else 2 end) as rival,
+            (select case when r.player_1_id = $1 then a.seat1 else a.seat2 end from score_adjustments a where a.rivalry_id = r.id and a.game_type = $3) as adj_you,
+            (select case when r.player_1_id = $1 then a.seat2 else a.seat1 end from score_adjustments a where a.rivalry_id = r.id and a.game_type = $3) as adj_rival
+       from rivalries r left join games g on g.rivalry_id = r.id and g.deleted_at is null and g.game_type = $3
+      where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null
+      group by r.id, r.player_1_id`,
     [viewerId, rivalryId, type],
   );
   const you = Number(rows[0]?.you ?? 0);
   const rival = Number(rows[0]?.rival ?? 0);
-  return { you, rival, games: you + rival };
+  return { you: Math.max(0, you + (rows[0]?.adj_you ?? 0)), rival: Math.max(0, rival + (rows[0]?.adj_rival ?? 0)), games: you + rival };
 }
 
 export interface NewGame {
@@ -221,7 +225,7 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
     `insert into games (rivalry_id, played_on, game_type, winner_seat, venue_id, won_by, created_by, save_key)
      select r.id, $3, $4, case when ($5 = 'me') = (r.player_1_id = $1) then 1 else 2 end, $6::uuid, $7::text, $1, $8
        from rivalries r
-      where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)
+      where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null
      on conflict (created_by, save_key) where save_key is not null do nothing
      returning id`,
     [viewerId, rivalryId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy, saveKey],
@@ -252,7 +256,7 @@ export async function editGame(db: Db, viewerId: string, rivalryId: string, game
             edited_by = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id is not distinct from $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then $1::uuid else g.edited_by end,
             edited_at = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id is not distinct from $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then now() else g.edited_at end
        from (select r.id, (case when ($6 = 'me') = (r.player_1_id = $1) then 1 else 2 end)::smallint as seat
-               from rivalries r where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)) n
+               from rivalries r where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null) n
       where g.id = $3 and g.rivalry_id = n.id and g.deleted_at is null
       returning g.id`,
     [viewerId, rivalryId, gameId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy, input.fill === true],
@@ -268,7 +272,7 @@ export async function deleteGame(db: Db, viewerId: string, rivalryId: string, ga
   const { rows } = await db.query<{ id: string }>(
     `update games g set deleted_at = now(), deleted_by = $1
        from rivalries r
-      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null
+      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and g.deleted_at is null
       returning g.id`,
     [viewerId, rivalryId, gameId],
   );
@@ -281,7 +285,7 @@ export async function undoDeleteGame(db: Db, viewerId: string, rivalryId: string
   const { rows } = await db.query<{ id: string }>(
     `update games g set deleted_at = null, deleted_by = null
        from rivalries r
-      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is not null and g.deleted_by = $1
+      where g.id = $3 and g.rivalry_id = r.id and r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null and g.deleted_at is not null and g.deleted_by = $1 and g.reset_event_id is null
       returning g.id`,
     [viewerId, rivalryId, gameId],
   );

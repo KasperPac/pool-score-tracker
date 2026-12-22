@@ -15,6 +15,7 @@ const breakdown: Breakdown = {
   ],
   venueNone: { you: 0, rival: 0 },
   wonByNone: { you: 0, rival: 0 },
+  typedIn: { you: 0, rival: 0 },
 };
 const gone = (over: Partial<RemovedGame> = {}): RemovedGame => ({ gameId: "g", gameType: "8-ball", winner: "rival", venueId: "royal", wonBy: "black_potted_early", ...over });
 
