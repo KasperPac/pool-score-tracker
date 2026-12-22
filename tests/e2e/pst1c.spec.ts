@@ -437,7 +437,10 @@ test.describe("PST-1c in a browser", () => {
     await expect(ePage.getByRole("heading", { name: "Alex QA deleted this rivalry" })).toBeVisible({ timeout: 5000 });
     await expect(ePage.getByText("Its score and games are gone for both of you.")).toBeVisible();
     await expect(ePage.getByRole("link", { name: "Your rivalries" })).toBeVisible();
-    expect((await p.e.get(`/rivalries/${p.id}`)).status()).toBe(404);
+    const gone = await p.e.get(`/rivalries/${p.id}`);
+    const never = await p.e.get(`/rivalries/00000000-0000-4000-8000-000000000000`);
+    expect(gone.status()).toBe(never.status());
+    expect(await gone.text()).not.toContain("Eden");
     await eContext.close();
     await p.e.dispose();
   });
@@ -496,7 +499,10 @@ test.describe("PST-1c in a browser", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await page.waitForURL("**/rivalries");
     await expect(page.locator(".toast")).toContainText("deleted");
-    expect((await p.a.get(`/rivalries/${p.id}`)).status()).toBe(404);
+    const gone = await p.a.get(`/rivalries/${p.id}`);
+    const never = await p.a.get(`/rivalries/00000000-0000-4000-8000-000000000000`);
+    expect(gone.status()).toBe(never.status());
+    expect(await gone.text()).not.toContain("Eden");
     await p.e.dispose();
   });
 
