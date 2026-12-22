@@ -62,7 +62,8 @@ test.describe("log game", () => {
     expect(nine).toContain("You lead by 1 after 1 game");
     expect(nine).toContain("Sank the 9-ball");
     expect(nine).not.toContain("Clean black");
-    expect(await (await request.get(`/rivalries/${id}`)).text()).not.toContain("Sank the 9-ball");
+    // The page opens on the type of the last game logged (PST-1b), so the 8-ball view is asked for by name.
+    expect(await (await request.get(`/rivalries/${id}?type=8-ball`)).text()).not.toContain("Sank the 9-ball");
 
     // A way of winning from the other game is refused.
     expect((await log(request, id, { ...royal, wonBy: "sank_nine" })).status()).toBe(400);
@@ -82,7 +83,7 @@ test.describe("log game", () => {
   test("3.4 14.2 a save that is refused says so and nothing appears as logged", async ({ request, playwright, baseURL }) => {
     await signUp(request, "Alex QA", uniqueEmail("alex"));
     const { id } = await start(request, "Blair");
-    for (const bad of [{ ...royal, wonBy: undefined }, { ...royal, venueName: "   " }, { ...royal, winner: "nobody" }, { ...royal, playedOn: "soon" }]) {
+    for (const bad of [{ ...royal, wonBy: "sank_nine" }, { ...royal, venueName: "x".repeat(81) }, { ...royal, winner: "nobody" }, { ...royal, playedOn: "soon" }]) {
       expect((await log(request, id, bad)).status(), JSON.stringify(bad)).toBe(400);
     }
     expect((await request.post(`/api/rivalries/${id}/games`, { data: "not json", headers: { "content-type": "application/json" } })).status()).toBe(400);

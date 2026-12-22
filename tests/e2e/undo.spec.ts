@@ -84,12 +84,12 @@ test.describe("undo", () => {
     await expect(bar.getByRole("button", { name: "Undo" })).toBeVisible();
     await expect(bar).toBeHidden({ timeout: 12_000 });
 
+    // A one-tap game has its own Undo, in the details block, not in the bar (PST-1b).
     await page.locator("main .winner").first().click();
-    await page.getByRole("button", { name: "Clean black" }).click();
-    await page.getByRole("button", { name: "Save game" }).click();
-    await expect(bar).toContainText("Game saved");
-    await bar.getByRole("button", { name: "Undo" }).click();
-    await expect(bar).toBeHidden();
+    const details = page.locator("section.details");
+    await expect(details).toContainText("Your win is counted.");
+    await details.getByRole("button", { name: "Undo" }).click();
+    await expect(details).toBeHidden();
     await expect(page.locator("button.row")).toHaveCount(1);
   });
 });

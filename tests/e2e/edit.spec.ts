@@ -37,7 +37,7 @@ test.describe("edit", () => {
     const { id, blair, gameId } = await pair(request, playwright, baseURL);
     const edited = await request.patch(`/api/rivalries/${id}/games/${gameId}`, { data: { ...royal, venueName: "Kings Cue", gameType: "9-ball", wonBy: "sank_nine" } });
     expect(edited.status()).toBe(200);
-    expect(await (await request.get(`/rivalries/${id}`)).text()).toContain("No games yet. Tap who won the first one.");
+    expect(await (await request.get(`/rivalries/${id}?type=8-ball`)).text()).toContain("No games yet. Tap who won the first one.");
     const nine = await (await blair.get(`/rivalries/${id}?type=9-ball`)).text();
     expect(nine).toContain("Kings Cue");
     expect(nine).toContain("edited by Alex QA");

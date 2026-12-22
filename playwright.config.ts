@@ -11,7 +11,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [["list"]],
-  use: { baseURL: `http://localhost:${appPort}` },
+  // E2E_CHROMIUM: a Chromium already on the machine, for the browser tests, where Playwright's own download isn't available.
+  use: { baseURL: `http://localhost:${appPort}`, launchOptions: { executablePath: process.env.E2E_CHROMIUM || undefined } },
   webServer: [
     {
       command: "node tests/e2e/test-database.ts",
