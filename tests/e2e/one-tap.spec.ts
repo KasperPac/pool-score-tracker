@@ -141,6 +141,21 @@ test.describe("one-tap logging in a browser", () => {
     await expect(yourScore(page)).toHaveText("1");
   });
 
+  test("20.6 changing the game type in the details moves the game and the switch to that type", async ({ page }) => {
+    const id = await open(page);
+    await page.getByRole("button", { name: "I won" }).click();
+    const details = page.locator("section.details");
+    await details.getByRole("button", { name: "9-ball" }).click();
+    await expect(page).toHaveURL(new RegExp(`/rivalries/${id}\\?type=9-ball`));
+    await expect(page.locator(".switch a[aria-current=true]")).toHaveText("9-ball");
+    await expect(yourScore(page)).toHaveText("1");
+    await expect(details).toContainText("Saved: 9-ball.");
+    await details.getByRole("button", { name: "Sank the 9-ball" }).click();
+    await expect(details).toContainText("Saved: 9-ball, sank the 9-ball.");
+    await page.goto(`/rivalries/${id}?type=8-ball`);
+    await expect(yourScore(page)).toHaveText("0");
+  });
+
   test("20.4 Done with nothing chosen leaves the game counted", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "I won" }).click();
