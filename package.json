@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "sh -c 'if [ \"$RUN_MIGRATIONS\" = true ]; then npm run migrate -- --if-configured; fi; next build'",
+    "vercel-build": "sh -c 'if [ \"$RUN_MIGRATIONS\" = true ]; then npm run migrate -- --if-configured || exit 1; fi; next build'",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
