@@ -331,6 +331,8 @@ describe("what the rival sees (7, 11, 15)", () => {
     const del = await deleteRivalry(db, alex, rivalryId);
     expect((await getRivalryActivity(db, blair, rivalryId))?.deleted).toMatchObject({ by: "Alex L1", byYou: false });
     if (!del.ok) throw new Error("delete");
+    // F3: once deleted, neither former player gets the last typed score, only who deleted it and when.
+    for (const viewer of [alex, blair]) expect(await getRivalryActivity(db, viewer, rivalryId)).toMatchObject({ latest: null, changes: { "8-ball": null, "9-ball": null } });
     await undoRivalryChange(db, alex, rivalryId, del.eventId);
     expect((await getRivalryActivity(db, blair, rivalryId))?.deleted).toBeNull();
   });

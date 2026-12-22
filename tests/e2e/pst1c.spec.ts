@@ -122,6 +122,29 @@ test.describe("PST-1c over HTTP", () => {
     await p.e.dispose();
   });
 
+  test("21.23 screens › the full-score page does not call a typed score \"games\"", async ({ request, playwright, baseURL }) => {
+    const p = await pair(request, playwright, baseURL);
+    await post(p.a, `/api/rivalries/${p.id}/games`, game());
+    await typed(p.a, p.id, { you: 12, rival: 9 });
+    const html = await text(p.a, `/rivalries/${p.id}/score?type=8-ball`);
+    expect(html).toContain("You lead by 3");
+    expect(html).not.toMatch(/after \d+ games?/);
+    await p.e.dispose();
+  });
+
+  test("21.14 delete › a deleted rivalry's activity gives its players only who and when", async ({ request, playwright, baseURL }) => {
+    const p = await pair(request, playwright, baseURL);
+    await typed(p.a, p.id, { you: 3, rival: 2 });
+    await p.a.delete(`/api/rivalries/${p.id}`, { data: { saveKey: key() } });
+    for (const player of [p.a, p.e]) {
+      const activity = (await (await player.get(`/api/rivalries/${p.id}/activity`)).json()) as { deleted: { by: string }; latest: unknown; changes: Record<string, unknown> };
+      expect(activity.deleted.by).toBeTruthy();
+      expect(activity.latest).toBeNull();
+      expect(activity.changes).toEqual({ "8-ball": null, "9-ball": null });
+    }
+    await p.e.dispose();
+  });
+
   test("21.6 typed score › Undo puts score and breakdowns back", async ({ request, playwright, baseURL }) => {
     const p = await pair(request, playwright, baseURL);
     await r5Games(p);

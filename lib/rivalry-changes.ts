@@ -260,6 +260,8 @@ export async function getRivalryActivity(db: Db, viewerId: string, rivalryId: st
   if (rows.length === 0) return null;
   const view = (row: ActivityRow) => ({ by: row.by_name, byYou: row.by_you, at: row.at });
   const gone = rows[0].deleted_at ? rows.find((row) => row.kind === "delete") : undefined;
+  // A deleted rivalry tells its former players only who deleted it and when: no last score, names or dates.
+  if (gone) return { deleted: view(gone), latest: null, changes: { "8-ball": null, "9-ball": null } };
   const last = rows.find((row) => row.kind === "set_score" || row.kind === "reset");
   let latest: RivalryActivity["latest"] = null;
   if (last?.kind === "reset") latest = { id: last.id, kind: "reset", ...view(last) };
@@ -281,7 +283,7 @@ export async function getRivalryActivity(db: Db, viewerId: string, rivalryId: st
     const mine = row.viewer_seat === 1;
     changes[type] = row.kind === "reset" ? { id: row.id, kind: "reset", ...view(row) } : { id: row.id, kind: "set_score", you: (mine ? row.seat1 : row.seat2) ?? 0, rival: (mine ? row.seat2 : row.seat1) ?? 0, ...view(row) };
   }
-  return { deleted: gone ? view(gone) : null, latest, changes };
+  return { deleted: null, latest, changes };
 }
 
 /** What the rivalry page was drawn from, in one string: the page checks it against the server's now and reloads its data when they differ. */

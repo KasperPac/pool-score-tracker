@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { undoRivalryChangeRequest } from "@/lib/rivalry-requests";
-import { editGameRequest, undoDeleteRequest, type GamePayload } from "@/lib/save-game";
+import { UNDO_FAILED, undoRivalryChangeRequest } from "@/lib/rivalry-requests";
+import { editGameRequest, undoDeleteRequest, type FailureReason, type GamePayload } from "@/lib/save-game";
 import type { RemovedGame } from "@/lib/scores";
 
 /** How long the bar stays (the design rules' --toast-duration, 8000ms; N2). */
@@ -48,7 +48,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState<(Bar & { n: number }) | null>(null);
   const [removed, setRemoved] = useState<RemovedGame[]>([]);
   const [refreshing, startRefresh] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<FailureReason | null>(null);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const undo = useRef<HTMLButtonElement | null>(null);
@@ -59,7 +59,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((next: Bar) => {
     counter.current += 1;
-    setFailed(false);
+    setFailed(null);
     setPaused(false);
     setBar({ ...next, n: counter.current });
   }, []);
@@ -107,13 +107,13 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     const result =
       bar.kind === "rivalry"
-        ? await undoRivalryChangeRequest(bar.rivalryId, bar.eventId).then((answer) => (answer.ok ? { ok: true as const } : { ok: false as const }))
+        ? await undoRivalryChangeRequest(bar.rivalryId, bar.eventId)
         : bar.kind === "deleted"
           ? await undoDeleteRequest(bar.rivalryId, bar.gameId)
           : await editGameRequest(bar.rivalryId, bar.gameId, bar.before);
     setBusy(false);
     if (!result.ok) {
-      setFailed(true);
+      setFailed(result.reason);
       return;
     }
     if (bar.kind === "deleted") setRemoved((current) => current.filter((entry) => entry.gameId !== bar.gameId));
@@ -135,7 +135,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             }}
             onBlur={() => setPaused(false)}
           >
-            <span>{failed ? "Couldn’t undo. Check your connection and try again." : bar.kind === "rivalry" ? bar.text : TEXT[bar.kind]}</span>
+            <span>{failed ? UNDO_FAILED[failed] : bar.kind === "rivalry" ? bar.text : TEXT[bar.kind]}</span>
             <button type="button" ref={undo} aria-disabled={busy ? true : undefined} onClick={onUndo}>
               {failed ? "Try again" : "Undo"}
             </button>

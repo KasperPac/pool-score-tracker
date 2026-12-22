@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "@/components/score-view";
+import { BreakdownSections, GameTypeSwitch, ScoreHero, hasTypedPart, stateLine } from "@/components/score-view";
 import { TopBar } from "@/components/top-bar";
 import { WideRedirect } from "@/components/wide-redirect";
 import { requirePlayer } from "@/lib/auth";
@@ -30,7 +30,7 @@ export default async function ScorePage({ params, searchParams }: { params: Prom
         <div className="col">
           <GameTypeSwitch base={`/rivalries/${id}/score`} type={type} />
           <ScoreHero viewerSeat={rivalry.viewerSeat} rivalName={rivalry.rivalName} you={breakdown.overall.you} rival={breakdown.overall.rival} />
-          <p className="state">{stateLine(type, rivalry.rivalName, breakdown.overall.you, breakdown.overall.rival)}</p>
+          <p className="state">{stateLine(type, rivalry.rivalName, breakdown.overall.you, breakdown.overall.rival, hasTypedPart(breakdown.typedIn))}</p>
           <BreakdownSections breakdown={breakdown} />
         </div>
       </main>
