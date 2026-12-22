@@ -40,16 +40,17 @@ describe("the 'won by' choices follow the game type (check 7 wording, KAS-1549)"
   });
 });
 
-describe("the sentence in the foot of the sheet (I4)", () => {
+describe("the sentence in the foot of the edit sheet (I4, PST-1b)", () => {
   const base = { winner: "You", opponent: "Sam", type: "8-ball" as const };
-  it("19.4 says what is missing until the game is complete", () => {
-    expect(summarySentence({ ...base, venue: "The Royal", wonBy: null })).toEqual({ text: "Pick how it was won.", complete: false });
-    expect(summarySentence({ ...base, venue: null, wonBy: null })).toEqual({ text: "Pick where, and how it was won.", complete: false });
-    expect(summarySentence({ ...base, venue: "   ", wonBy: "clean_black" })).toEqual({ text: "Pick where, and how it was won.", complete: false });
+  it("says only what is there, since pub and way of winning are optional", () => {
+    expect(summarySentence({ ...base, venue: null, wonBy: null })).toBe("You won.");
+    expect(summarySentence({ ...base, venue: "   ", wonBy: null })).toBe("You won.");
+    expect(summarySentence({ ...base, venue: "The Royal", wonBy: null })).toBe("You won at The Royal.");
+    expect(summarySentence({ ...base, venue: null, wonBy: "clean_black" })).toBe("You won. Clean black.");
   });
-  it("then reads the game back", () => {
-    expect(summarySentence({ ...base, venue: "The Royal", wonBy: "foul_on_black" })).toEqual({ text: "You won at The Royal. Sam fouled on the black.", complete: true });
-    expect(summarySentence({ winner: "Sam", opponent: "You", type: "9-ball", venue: "Kings Cue", wonBy: "three_fouls" }).text).toBe("Sam won at Kings Cue. You fouled three times in a row.");
+  it("reads the whole game back when it is complete", () => {
+    expect(summarySentence({ ...base, venue: "The Royal", wonBy: "foul_on_black" })).toBe("You won at The Royal. Sam fouled on the black.");
+    expect(summarySentence({ winner: "Sam", opponent: "You", type: "9-ball", venue: "Kings Cue", wonBy: "three_fouls" })).toBe("Sam won at Kings Cue. You fouled three times in a row.");
   });
 });
 

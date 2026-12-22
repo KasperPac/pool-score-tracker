@@ -55,7 +55,7 @@ To run the app yourself: set `DATABASE_URL` for a database you can throw away, `
 
 `docs/test-scripts/PST-1.md` is QA's test script for outcome 1, copied unchanged. The steps marked `automated` that this part covers are in `tests/e2e/` (`auth › …`, `access › …`, `rivalry › …`, `invite › …`, `separation › …`, `log game › …`) and `tests/unit/`. Steps for later parts have no test yet.
 
-The log sheet itself (taps, the offline switch) needs a real browser, which the build sandbox doesn't have: its steps run as QA's `manual` steps. What is automated for part 3: the server rules over HTTP (`tests/e2e/log-game.spec.ts`), the games and venues queries and the access rule (`tests/unit/games.test.ts`), the wording of the choices and sentence (`tests/unit/game-options.test.ts`), and a failed save (`tests/unit/save-game.test.ts`: offline, server error, no answer).
+The one-tap logging and its details block are driven in a real browser by `tests/e2e/one-tap.spec.ts` (Playwright). The build sandbox has no downloaded browser: set `E2E_CHROMIUM` to the path of an installed Chromium and those browser steps run; without it they are skipped, not failed. The rest is automated without a browser: the server rules over HTTP (`tests/e2e/log-game.spec.ts`, `tests/e2e/one-tap.spec.ts`, `tests/e2e/access.spec.ts`), the games and venues queries and the "edited by" rules (`tests/unit/games.test.ts`, `tests/unit/one-tap.test.ts`), the wording of the choices and sentence (`tests/unit/game-options.test.ts`), and a failed save (`tests/unit/save-game.test.ts`: offline, server error, no answer). Test names carry the step number (for example `20.14`), which is what matches them to the script.
 
 ## No ads, no trackers
 

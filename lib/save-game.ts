@@ -4,12 +4,15 @@
 export interface GamePayload {
   winner: "me" | "rival";
   gameType: string;
-  wonBy: string;
-  venueId?: string;
+  /** Optional: null or left out means "not recorded". */
+  wonBy?: string | null;
+  venueId?: string | null;
   venueName?: string;
   playedOn: string;
-  /** Made when the sheet opens; the same key on every attempt of one save. */
+  /** Made for each tap; the same key on every attempt of one save. */
   saveKey?: string;
+  /** Details filled in after a one-tap log: the game isn't marked "edited by". */
+  fill?: boolean;
 }
 
 export type FailureReason = "offline" | "server" | "slow" | "signed-out" | "gone";
@@ -25,6 +28,24 @@ export const NOT_SAVED: Record<FailureReason, { bold: string; rest: string }> = 
   "signed-out": { bold: "Not saved.", rest: "You’ve been signed out. Sign in again, then log the game. Your choices are still here." },
   gone: { bold: "Not saved.", rest: "This game no longer exists. Close this sheet to see the list as it is now." },
   server: { bold: "Not saved.", rest: "Something went wrong on our side. Try again in a moment. Your choices are still here." },
+};
+
+/** The plain words when a one-tap game could not be saved: the point has gone back off the score (PST-1b). */
+export const NOT_COUNTED: Record<FailureReason, { bold: string; rest: (who: string) => string }> = {
+  offline: { bold: "Not saved.", rest: (who) => `${who} isn’t counted. Check your connection and try again.` },
+  slow: { bold: "Not saved.", rest: (who) => `We didn’t get an answer in time. ${who} isn’t counted. Try again in a moment.` },
+  "signed-out": { bold: "Not saved.", rest: (who) => `You’ve been signed out. Sign in again, then log the game. ${who} isn’t counted.` },
+  gone: { bold: "Not saved.", rest: (who) => `${who} isn’t counted. Try again.` },
+  server: { bold: "Not saved.", rest: (who) => `Something went wrong on our side. ${who} isn’t counted. Try again in a moment.` },
+};
+
+/** Why a detail (pub, type, way of winning) could not be saved after the game was; the game itself stays counted. */
+export const DETAIL_NOT_SAVED: Record<FailureReason, string> = {
+  offline: "Check your connection and try again.",
+  slow: "We didn’t get an answer in time. Try again in a moment.",
+  "signed-out": "You’ve been signed out. Sign in again.",
+  gone: "This game no longer exists.",
+  server: "Something went wrong on our side. Try again in a moment.",
 };
 
 /** The plain words shown when a delete fails. */
@@ -65,6 +86,8 @@ async function send(url: string, method: "POST" | "PATCH", okStatus: number, pay
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: controller.signal,
+      // A save that has started finishes even if the player leaves the page straight after the tap.
+      keepalive: true,
     });
     if (response.status === okStatus) return { ok: true, gameId: await answeredGameId(response) };
     return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 && method === "PATCH" ? "gone" : "server" };

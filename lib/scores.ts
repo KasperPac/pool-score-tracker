@@ -27,12 +27,16 @@ export interface Breakdown {
   venues: VenueScore[];
   /** Every way of winning this type of game, in the sheet's order, zeros included. */
   wonBy: WonByScore[];
+  /** Games logged without a pub: counted in the overall score, shown as "Not recorded". */
+  venueNone: Tally;
+  /** Games logged without a way of winning. */
+  wonByNone: Tally;
 }
 
 interface CountRow {
-  venue_id: string;
-  venue_name: string;
-  won_by: WonBy;
+  venue_id: string | null;
+  venue_name: string | null;
+  won_by: WonBy | null;
   you: string;
   rival: string;
 }
@@ -40,7 +44,7 @@ interface CountRow {
 /** Overall wins, wins at each venue and wins by each "won by" value, for each player, in one type of game. */
 export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, type: GameType): Promise<Breakdown> {
   const codes = wonByCodes(type);
-  const empty: Breakdown = { overall: { you: 0, rival: 0, games: 0 }, venues: [], wonBy: codes.map((code) => ({ code, label: wonByListLabel(type, code), you: 0, rival: 0 })) };
+  const empty: Breakdown = { overall: { you: 0, rival: 0, games: 0 }, venues: [], wonBy: codes.map((code) => ({ code, label: wonByListLabel(type, code), you: 0, rival: 0 })), venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 } };
   if (!isUuid(rivalryId)) return empty;
 
   const { rows } = await db.query<CountRow>(
@@ -49,7 +53,7 @@ export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, 
             count(*) filter (where g.winner_seat <> case when r.player_1_id = $1 then 1 else 2 end) as rival
        from games g
        join rivalries r on r.id = g.rivalry_id
-       join venues v on v.id = g.venue_id
+       left join venues v on v.id = g.venue_id
       where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3
       group by v.id, v.name, g.won_by`,
     [viewerId, rivalryId, type],
@@ -58,24 +62,34 @@ export async function getBreakdown(db: Db, viewerId: string, rivalryId: string, 
   const venues = new Map<string, VenueScore>();
   const wonBy = new Map<WonBy, WonByScore>(empty.wonBy.map((entry) => [entry.code, entry]));
   const overall = { you: 0, rival: 0, games: 0 };
+  const venueNone = { you: 0, rival: 0 };
+  const wonByNone = { you: 0, rival: 0 };
   for (const row of rows) {
     const you = Number(row.you);
     const rival = Number(row.rival);
     overall.you += you;
     overall.rival += rival;
     overall.games += you + rival;
-    const venue = venues.get(row.venue_id) ?? { venueId: row.venue_id, name: row.venue_name, you: 0, rival: 0 };
-    venue.you += you;
-    venue.rival += rival;
-    venues.set(row.venue_id, venue);
-    const way = wonBy.get(row.won_by);
+    if (row.venue_id && row.venue_name) {
+      const venue = venues.get(row.venue_id) ?? { venueId: row.venue_id, name: row.venue_name, you: 0, rival: 0 };
+      venue.you += you;
+      venue.rival += rival;
+      venues.set(row.venue_id, venue);
+    } else {
+      venueNone.you += you;
+      venueNone.rival += rival;
+    }
+    const way = row.won_by ? wonBy.get(row.won_by) : undefined;
     if (way) {
       way.you += you;
       way.rival += rival;
+    } else {
+      wonByNone.you += you;
+      wonByNone.rival += rival;
     }
   }
   const sorted = [...venues.values()].sort((a, b) => b.you + b.rival - (a.you + a.rival) || a.name.localeCompare(b.name) || a.venueId.localeCompare(b.venueId));
-  return { overall, venues: sorted, wonBy: empty.wonBy };
+  return { overall, venues: sorted, wonBy: empty.wonBy, venueNone, wonByNone };
 }
 
 /** A game taken off the page before the server has answered: what it was, from the viewer's side. */
@@ -83,25 +97,53 @@ export interface RemovedGame {
   gameId: string;
   gameType: GameType;
   winner: "me" | "rival";
-  venueId: string;
-  wonBy: WonBy;
+  venueId: string | null;
+  wonBy: WonBy | null;
+}
+
+/** A game counted on the page before the server has answered (a one-tap log), with the details chosen so far. */
+export interface AddedGame {
+  gameType: GameType;
+  winner: "me" | "rival";
+  venueId: string | null;
+  /** A pub just typed, not yet in the rivalry's list. */
+  venueName: string | null;
+  wonBy: WonBy | null;
+}
+
+type Side = "you" | "rival";
+
+/** Takes one game off (sign -1) or puts one on (sign 1) every number it is part of. */
+function apply(breakdown: Breakdown, game: { winner: "me" | "rival"; venueId: string | null; venueName?: string | null; wonBy: WonBy | null }, sign: 1 | -1): Breakdown {
+  const key: Side = game.winner === "me" ? "you" : "rival";
+  const move = (value: number) => Math.max(0, value + sign);
+  const overall = { ...breakdown.overall, [key]: move(breakdown.overall[key]), games: Math.max(0, breakdown.overall.games + sign) };
+  let venues = breakdown.venues.map((venue) => ({ ...venue }));
+  let venueNone = { ...breakdown.venueNone };
+  const venue = game.venueId ? venues.find((entry) => entry.venueId === game.venueId) : undefined;
+  if (venue) venue[key] = move(venue[key]);
+  else if (game.venueId || game.venueName) {
+    // A pub the page doesn't list yet: its own row, named as typed, until the server's numbers arrive.
+    const id = game.venueId ?? `new:${game.venueName?.toLowerCase()}`;
+    const existing = venues.find((entry) => entry.venueId === id);
+    if (existing) existing[key] = move(existing[key]);
+    else if (sign === 1) venues.push({ venueId: id, name: game.venueName ?? "", you: key === "you" ? 1 : 0, rival: key === "rival" ? 1 : 0 });
+  } else venueNone = { ...venueNone, [key]: move(venueNone[key]) };
+  const wonBy = breakdown.wonBy.map((way) => ({ ...way }));
+  let wonByNone = { ...breakdown.wonByNone };
+  const way = game.wonBy ? wonBy.find((entry) => entry.code === game.wonBy) : undefined;
+  if (way) way[key] = move(way[key]);
+  else wonByNone = { ...wonByNone, [key]: move(wonByNone[key]) };
+  venues = venues.filter((entry) => entry.you + entry.rival > 0);
+  return { overall, venues, wonBy, venueNone, wonByNone };
 }
 
 /** The breakdown without the games just deleted, so the numbers drop at once (check 10). Games of the other type are ignored. */
 export function withoutGames(breakdown: Breakdown, removed: RemovedGame[], type: GameType): Breakdown {
-  const gone = removed.filter((game) => game.gameType === type);
-  if (gone.length === 0) return breakdown;
-  const side = (game: RemovedGame) => (game.winner === "me" ? "you" : "rival");
-  const overall = { ...breakdown.overall, games: Math.max(0, breakdown.overall.games - gone.length) };
-  const venues = breakdown.venues.map((venue) => ({ ...venue }));
-  const wonBy = breakdown.wonBy.map((way) => ({ ...way }));
-  for (const game of gone) {
-    const key = side(game);
-    overall[key] = Math.max(0, overall[key] - 1);
-    const venue = venues.find((entry) => entry.venueId === game.venueId);
-    if (venue) venue[key] = Math.max(0, venue[key] - 1);
-    const way = wonBy.find((entry) => entry.code === game.wonBy);
-    if (way) way[key] = Math.max(0, way[key] - 1);
-  }
-  return { overall, venues: venues.filter((venue) => venue.you + venue.rival > 0), wonBy };
+  return removed.filter((game) => game.gameType === type).reduce((current, game) => apply(current, game, -1), breakdown);
+}
+
+/** The breakdown plus the games just tapped, so the score goes up before the save returns (PST-1b). Games of the other type are ignored. */
+export function withGames(breakdown: Breakdown, added: AddedGame[], type: GameType): Breakdown {
+  return added.filter((game) => game.gameType === type).reduce((current, game) => apply(current, game, 1), breakdown);
 }

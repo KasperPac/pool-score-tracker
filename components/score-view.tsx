@@ -62,13 +62,18 @@ function Rows({ heading, rows }: { heading: string; rows: (Tally & { key: string
   );
 }
 
+/** Games logged without that detail: one "Not recorded" row, last, and only when there are some, so each list still adds up to the score. */
+function notRecorded(none: Tally): (Tally & { key: string; label: string })[] {
+  return none.you + none.rival > 0 ? [{ key: "not-recorded", label: "Not recorded", ...none }] : [];
+}
+
 /** By venue, and how games were won (all five ways, zeros included). A rivalry with no games of this type lists neither. */
 export function BreakdownSections({ breakdown }: { breakdown: Breakdown }) {
   if (breakdown.overall.games === 0) return null;
   return (
     <>
-      <Rows heading="By venue" rows={breakdown.venues.map((venue) => ({ key: venue.venueId, label: venue.name, you: venue.you, rival: venue.rival }))} />
-      <Rows heading="How games were won" rows={breakdown.wonBy.map((way) => ({ key: way.code, label: way.label, you: way.you, rival: way.rival }))} />
+      <Rows heading="By venue" rows={[...breakdown.venues.map((venue) => ({ key: venue.venueId, label: venue.name, you: venue.you, rival: venue.rival })), ...notRecorded(breakdown.venueNone)]} />
+      <Rows heading="How games were won" rows={[...breakdown.wonBy.map((way) => ({ key: way.code, label: way.label, you: way.you, rival: way.rival })), ...notRecorded(breakdown.wonByNone)]} />
     </>
   );
 }

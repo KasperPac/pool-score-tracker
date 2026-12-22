@@ -18,9 +18,11 @@ export interface GameRow {
   gameType: GameType;
   /** True when the viewer won this game. */
   viewerWon: boolean;
-  venueId: string;
-  venueName: string;
-  wonBy: WonBy;
+  /** Null when the game was logged without a pub. */
+  venueId: string | null;
+  venueName: string | null;
+  /** Null when the game was logged without a way of winning. */
+  wonBy: WonBy | null;
   /** "you" when the viewer last edited the game, the rival's name when they did, null when never edited. */
   editedBy: "you" | "rival" | null;
   /** Who logged the game, from the viewer's side, and the day. */
@@ -56,9 +58,9 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
     played_on: string;
     game_type: GameType;
     viewer_won: boolean;
-    venue_id: string;
-    venue_name: string;
-    won_by: WonBy;
+    venue_id: string | null;
+    venue_name: string | null;
+    won_by: WonBy | null;
     edited_by: string | null;
     created_by: string;
     logged_on: string;
@@ -68,7 +70,7 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
             (g.winner_seat = case when r.player_1_id = $1 then 1 else 2 end) as viewer_won
        from games g
        join rivalries r on r.id = g.rivalry_id
-       join venues v on v.id = g.venue_id
+       left join venues v on v.id = g.venue_id
       where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null and g.game_type = $3
       order by g.played_on desc, g.created_at desc
       limit $4`, // null: no limit
@@ -86,6 +88,20 @@ export async function listLatestGames(db: Db, viewerId: string, rivalryId: strin
     loggedBy: row.created_by === viewerId ? "you" : "rival",
     loggedOn: row.logged_on,
   }));
+}
+
+/** The type of the rivalry's latest game (by when it was logged), or null when it has none. */
+export async function lastGameType(db: Db, viewerId: string, rivalryId: string): Promise<GameType | null> {
+  if (!isUuid(rivalryId)) return null;
+  const { rows } = await db.query<{ game_type: GameType }>(
+    `select g.game_type
+       from games g join rivalries r on r.id = g.rivalry_id
+      where g.rivalry_id = $2 and (r.player_1_id = $1 or r.player_2_id = $1) and g.deleted_at is null
+      order by g.created_at desc, g.id
+      limit 1`,
+    [viewerId, rivalryId],
+  );
+  return rows[0]?.game_type ?? null;
 }
 
 /** Wins of each side, and games played, in one type of game. */
@@ -107,18 +123,21 @@ export interface NewGame {
   /** "me" when the viewer won, "rival" when the other player did. */
   winner: unknown;
   gameType: unknown;
-  wonBy: unknown;
+  /** Optional: left out, null or empty means "not recorded". */
+  wonBy?: unknown;
   /** A venue already in the rivalry. */
   venueId?: unknown;
   /** A typed venue: matched to an existing one ignoring capitals and spacing, else added. */
   venueName?: unknown;
   /** YYYY-MM-DD. */
   playedOn: unknown;
-  /** Made by the sheet when it opens; a repeat of the same key answers with the game already saved. */
+  /** Details filled in after the one-tap log: the game isn't marked "edited by". */
+  fill?: unknown;
+  /** Made by the page for each tap; a repeat of the same key answers with the game already saved. */
   saveKey?: unknown;
 }
 
-export type LogGameResult = { ok: true; gameId: string; venueId: string } | { ok: false; problem: "not-found" | "invalid" };
+export type LogGameResult = { ok: true; gameId: string; venueId: string | null } | { ok: false; problem: "not-found" | "invalid" };
 export type EditGameResult = { ok: true; gameId: string } | { ok: false; problem: "not-found" | "invalid" };
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -139,9 +158,9 @@ export function parsePlayedOn(value: unknown, now: Date = new Date()): string | 
 interface Checked {
   winner: "me" | "rival";
   type: GameType;
-  wonBy: WonBy;
+  wonBy: WonBy | null;
   playedOn: string;
-  venueId: string;
+  venueId: string | null;
 }
 
 /** Checks a game's fields and finds or adds its venue in the rivalry's own list; null when anything is not valid. */
@@ -149,15 +168,20 @@ async function checkGame(db: Db, rivalryId: string, input: NewGame, now: Date): 
   const winner = input.winner;
   const type = input.gameType;
   const playedOn = parsePlayedOn(input.playedOn, now);
-  if ((winner !== "me" && winner !== "rival") || !isGameType(type) || !isWonByFor(type, input.wonBy) || !playedOn) return null;
+  if ((winner !== "me" && winner !== "rival") || !isGameType(type) || !playedOn) return null;
+  // A way of winning is optional, but one that is given must be one of this type's five.
+  const noWonBy = input.wonBy === undefined || input.wonBy === null || input.wonBy === "";
+  if (!noWonBy && !isWonByFor(type, input.wonBy)) return null;
 
   let venueId: string | null = null;
   if (typeof input.venueId === "string" && input.venueId) {
     if (!isUuid(input.venueId)) return null;
     const { rows } = await db.query<{ id: string }>(`select id from venues where id = $1 and rivalry_id = $2`, [input.venueId, rivalryId]);
     venueId = rows[0]?.id ?? null;
+    if (!venueId) return null; // a pub that isn't this rivalry's is a mistake, not "not recorded"
   } else if (typeof input.venueName === "string") {
     const name = cleanVenueName(input.venueName);
+    if (input.venueName.trim() && !name) return null; // too long: a mistake, not "no pub"
     if (name) {
       await db.query(`insert into venues (rivalry_id, name) values ($1, $2) on conflict do nothing`, [rivalryId, name]);
       const { rows } = await db.query<{ id: string }>(
@@ -167,7 +191,7 @@ async function checkGame(db: Db, rivalryId: string, input: NewGame, now: Date): 
       venueId = rows[0]?.id ?? null;
     }
   }
-  return venueId ? { winner, type, wonBy: input.wonBy, playedOn, venueId } : null;
+  return { winner, type, wonBy: noWonBy ? null : (input.wonBy as WonBy), playedOn, venueId };
 }
 
 /**
@@ -183,7 +207,7 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
   if (input.saveKey !== undefined && input.saveKey !== null) {
     if (typeof input.saveKey !== "string" || !isUuid(input.saveKey)) return { ok: false, problem: "invalid" };
     saveKey = input.saveKey;
-    const { rows } = await db.query<{ id: string; venue_id: string; rivalry_id: string }>(
+    const { rows } = await db.query<{ id: string; venue_id: string | null; rivalry_id: string }>(
       `select id, venue_id, rivalry_id from games where created_by = $1 and save_key = $2`,
       [viewerId, saveKey],
     );
@@ -195,7 +219,7 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
 
   const { rows } = await db.query<{ id: string }>(
     `insert into games (rivalry_id, played_on, game_type, winner_seat, venue_id, won_by, created_by, save_key)
-     select r.id, $3, $4, case when ($5 = 'me') = (r.player_1_id = $1) then 1 else 2 end, $6, $7, $1, $8
+     select r.id, $3, $4, case when ($5 = 'me') = (r.player_1_id = $1) then 1 else 2 end, $6::uuid, $7::text, $1, $8
        from rivalries r
       where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)
      on conflict (created_by, save_key) where save_key is not null do nothing
@@ -204,13 +228,13 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
   );
   if (rows[0]) return { ok: true, gameId: rows[0].id, venueId: checked.venueId };
   // Two copies of one save arrived together and the other got in first: answer with its game.
-  const { rows: same } = await db.query<{ id: string; venue_id: string }>(`select id, venue_id from games where created_by = $1 and save_key = $2 and rivalry_id = $3`, [viewerId, saveKey, rivalryId]);
+  const { rows: same } = await db.query<{ id: string; venue_id: string | null }>(`select id, venue_id from games where created_by = $1 and save_key = $2 and rivalry_id = $3`, [viewerId, saveKey, rivalryId]);
   return same[0] ? { ok: true, gameId: same[0].id, venueId: same[0].venue_id } : { ok: false, problem: "not-found" };
 }
 
 /**
  * Changes a game's winner, venue, type, "won by" and date, for either player of the rivalry. The game then shows
- * "edited by" the viewer, but only when something really changed. A game that is deleted, or not in this rivalry, is not found.
+ * "edited by" the viewer, but only when something really changed. `fill` (details of a just-logged game) skips the mark only for a game the viewer logged, with winner and date unchanged, and only filling an empty pub or way of winning. A game that is deleted, or not in this rivalry, is not found.
  */
 export async function editGame(db: Db, viewerId: string, rivalryId: string, gameId: string, input: NewGame, now: Date = new Date()): Promise<EditGameResult> {
   if (!isUuid(gameId)) return { ok: false, problem: "not-found" };
@@ -224,14 +248,14 @@ export async function editGame(db: Db, viewerId: string, rivalryId: string, game
 
   const { rows } = await db.query<{ id: string }>(
     `update games g
-        set played_on = $4::date, game_type = $5, winner_seat = n.seat, venue_id = $7, won_by = $8,
-            edited_by = case when (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8) then $1::uuid else g.edited_by end,
-            edited_at = case when (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8) then now() else g.edited_at end
+        set played_on = $4::date, game_type = $5, winner_seat = n.seat, venue_id = $7::uuid, won_by = $8::text,
+            edited_by = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id is not distinct from $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then $1::uuid else g.edited_by end,
+            edited_at = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id is not distinct from $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then now() else g.edited_at end
        from (select r.id, (case when ($6 = 'me') = (r.player_1_id = $1) then 1 else 2 end)::smallint as seat
                from rivalries r where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)) n
       where g.id = $3 and g.rivalry_id = n.id and g.deleted_at is null
       returning g.id`,
-    [viewerId, rivalryId, gameId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy],
+    [viewerId, rivalryId, gameId, checked.playedOn, checked.type, checked.winner, checked.venueId, checked.wonBy, input.fill === true],
   );
   return rows[0] ? { ok: true, gameId: rows[0].id } : { ok: false, problem: "not-found" };
 }
