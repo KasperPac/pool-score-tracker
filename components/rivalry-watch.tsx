@@ -7,7 +7,7 @@ import { TopBar } from "./top-bar";
 import { useUndo } from "./undo-bar";
 
 /** How often the open rivalry page asks what changed (the design's "within 5 seconds"). One small request, only while the page is showing. */
-export const WATCH_MS = 3000;
+export const WATCH_MS = 1000;
 
 /**
  * Keeps the open rivalry page current with what the other player does to the rivalry as a whole (PST-1c): a typed score

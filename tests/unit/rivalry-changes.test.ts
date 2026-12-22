@@ -89,6 +89,24 @@ describe("typed score (checks 1, 2, 3, 4, 5, 6)", () => {
     expect(await getScore(db, alex, rivalryId, "8-ball")).toMatchObject({ you: 3, rival: 4 });
   });
 
+  it("6.x: Undo is refused once the change is more than 30 seconds old, for a typed score, a reset and a delete", async () => {
+    const { alex, rivalryId } = await pair("T5-late");
+    const set = await setTypedScore(db, alex, rivalryId, { gameType: "8-ball", you: 12, rival: 9 });
+    const reset = await resetRivalry(db, alex, rivalryId);
+    if (!set.ok || !reset.ok) throw new Error("setup");
+    await db.query("update rivalry_events set at = now() - interval '31 seconds' where id = $1", [reset.eventId]);
+    expect(await undoRivalryChange(db, alex, rivalryId, reset.eventId)).toEqual({ ok: false, problem: "not-found" });
+    expect(await getScore(db, alex, rivalryId, "8-ball")).toMatchObject({ you: 0, rival: 0 });
+    await db.query("update rivalry_events set at = now() - interval '29 seconds' where id = $1", [reset.eventId]);
+    expect(await undoRivalryChange(db, alex, rivalryId, reset.eventId)).toEqual({ ok: true });
+    await db.query("update rivalry_events set at = now() - interval '5 minutes' where id = $1", [set.eventId]);
+    expect(await undoRivalryChange(db, alex, rivalryId, set.eventId)).toEqual({ ok: false, problem: "not-found" });
+    const del = await deleteRivalry(db, alex, rivalryId);
+    if (!del.ok) throw new Error("setup");
+    await db.query("update rivalry_events set at = now() - interval '5 minutes' where id = $1", [del.eventId]);
+    expect(await undoRivalryChange(db, alex, rivalryId, del.eventId)).toEqual({ ok: false, problem: "not-found" });
+  });
+
   it("6.x: Undo puts the score and breakdown back exactly, only for the player who did it, and only once", async () => {
     const { alex, blair, rivalryId } = await pair("T5");
     await logGame(db, alex, rivalryId, game(), NOW);

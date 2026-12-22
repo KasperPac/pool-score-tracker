@@ -164,7 +164,8 @@ export async function deleteRivalry(db: Db, viewerId: string, rivalryId: string,
 
 /**
  * Undoes one change (typed score, reset or delete), exactly, for the player who made it. Not found for anyone else, for
- * a change already undone, and for one that is no longer the rivalry's latest (the other player changed something since).
+ * a change already undone, for one made more than 30 seconds ago (the bar offers 8; the rest is slack for a slow
+ * connection), and for one that is no longer the rivalry's latest (the other player changed something since).
  */
 export async function undoRivalryChange(db: Db, viewerId: string, rivalryId: string, eventId: string): Promise<UndoResult> {
   if (!isUuid(rivalryId) || !isUuid(eventId)) return { ok: false, problem: "not-found" };
@@ -173,6 +174,7 @@ export async function undoRivalryChange(db: Db, viewerId: string, rivalryId: str
        update rivalry_events e set undone_at = now()
          from rivalries r
         where e.id = $3 and e.rivalry_id = $2 and r.id = e.rivalry_id and e.by_player = $1 and e.undone_at is null
+          and e.at > now() - interval '30 seconds'
           and (r.player_1_id = $1 or r.player_2_id = $1)
           and ((e.kind = 'delete') = (r.deleted_at is not null))
           and not exists (select 1 from rivalry_events l where l.rivalry_id = e.rivalry_id and l.undone_at is null and l.seq > e.seq)

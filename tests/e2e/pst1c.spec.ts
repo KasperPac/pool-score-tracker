@@ -1,4 +1,4 @@
-import { chromium, expect, test, type APIRequestContext } from "@playwright/test";
+import { chromium, expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { post, signUp, uniqueEmail, withDatabase } from "./helpers";
 
 // PST-1c (KAS-1774): type the score, reset and delete a rivalry. Test names start with the step number of
@@ -367,9 +367,9 @@ test.describe("PST-1c in a browser", () => {
     await page.goto(`/rivalries/${p.id}`);
     await page.getByRole("button", { name: "Edit score" }).click();
     await expect(page.getByRole("dialog", { name: "Edit the 8-ball score" })).toBeVisible();
-    // The save is held unanswered for 5 seconds: the score must already be on screen.
+    // The save is held unanswered for 2 seconds: the score must already be on screen; the Undo bar comes only with the answer.
     await page.route(`**/api/rivalries/${p.id}/typed-score`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await new Promise((resolve) => setTimeout(resolve, 2000));
       await route.continue();
     });
     await page.getByLabel("You", { exact: true }).fill("12");
@@ -377,7 +377,8 @@ test.describe("PST-1c in a browser", () => {
     await page.getByRole("button", { name: "Save score" }).click();
     await expect(page.locator(".hero .num").first()).toHaveText("12", { timeout: 300 });
     await expect(page.locator(".hero .num").nth(1)).toHaveText("9");
-    await expect(page.locator(".toast")).toContainText("Score set to 12–9");
+    await expect(page.locator(".toast")).toBeHidden();
+    await expect(page.locator(".toast")).toContainText("Score set to 12–9", { timeout: 8000 });
     await page.reload();
     await expect(page.locator(".hero .num").first()).toHaveText("12");
     await p.e.dispose();
@@ -425,17 +426,34 @@ test.describe("PST-1c in a browser", () => {
     await p.e.dispose();
   });
 
-  test("21.15 delete › the rival is told and can't log into it", async ({ page, playwright, baseURL }) => {
+  test("21.15 delete › the rival is told and can't log into it", async ({ page, browser, playwright, baseURL }) => {
     const p = await pair(page.context().request, playwright, baseURL);
-    await page.goto(`/rivalries/${p.id}`);
+    // E has the page open; A (the Playwright request context) deletes.
+    const eContext = await browser.newContext({ baseURL, viewport: { width: 375, height: 812 }, storageState: await p.e.storageState() });
+    const ePage = await eContext.newPage();
+    await ePage.goto(`/rivalries/${p.id}`);
+    await expect(ePage.getByRole("button", { name: /Delete rivalry/ })).toBeVisible();
     await p.a.delete(`/api/rivalries/${p.id}`, { data: { saveKey: key() } });
-    await expect(page.getByRole("heading", { name: "Alex QA deleted this rivalry" })).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("Its score and games are gone for both of you.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Your rivalries" })).toBeVisible();
+    await expect(ePage.getByRole("heading", { name: "Alex QA deleted this rivalry" })).toBeVisible({ timeout: 5000 });
+    await expect(ePage.getByText("Its score and games are gone for both of you.")).toBeVisible();
+    await expect(ePage.getByRole("link", { name: "Your rivalries" })).toBeVisible();
+    expect((await p.e.get(`/rivalries/${p.id}`)).status()).toBe(404);
+    await eContext.close();
     await p.e.dispose();
   });
 
-  test("21.20 failures › offline type, reset and delete change nothing and can be tried again", async ({ page, context, playwright, baseURL }) => {
+  /** Opens the Reset or Delete confirmation and presses its main button. */
+  const confirmChange = async (page: Page, which: "reset" | "delete") => {
+    await page.getByRole("button", { name: which === "reset" ? /Reset to 0–0/ : /Delete rivalry/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: which === "reset" ? "Reset to 0–0" : "Delete rivalry" }).click();
+  };
+  const scoreThatIsSaved = async (page: Page, value: string) => {
+    await page.getByRole("button", { name: "Edit score" }).click();
+    await page.getByLabel("You", { exact: true }).fill(value);
+    await page.getByRole("button", { name: "Save score" }).click();
+  };
+
+  test("21.20 failures › offline typed score changes nothing and can be tried again", async ({ page, context, playwright, baseURL }) => {
     const p = await pair(page.context().request, playwright, baseURL);
     await page.goto(`/rivalries/${p.id}`);
     await page.getByRole("button", { name: "Edit score" }).click();
@@ -450,16 +468,105 @@ test.describe("PST-1c in a browser", () => {
     await p.e.dispose();
   });
 
-  test("21.21 failures › server error and time-out change nothing", async ({ page, playwright, baseURL }) => {
+  test("21.20 failures › offline reset changes nothing and can be tried again", async ({ page, context, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await p.a.post(`/api/rivalries/${p.id}/games`, { data: game() });
+    await page.goto(`/rivalries/${p.id}`);
+    await page.getByRole("button", { name: /Reset to 0–0/ }).click();
+    await context.setOffline(true);
+    await page.getByRole("alertdialog").getByRole("button", { name: "Reset to 0–0" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("Nothing was reset. Check your connection");
+    await context.setOffline(false);
+    expect(score(await text(p.a, `/rivalries/${p.id}`))).toEqual([1, 0]);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".toast")).toContainText("Reset to 0–0");
+    await expect(page.locator(".hero .num").first()).toHaveText("0");
+    await p.e.dispose();
+  });
+
+  test("21.20 failures › offline delete changes nothing and can be tried again", async ({ page, context, playwright, baseURL }) => {
     const p = await pair(page.context().request, playwright, baseURL);
     await page.goto(`/rivalries/${p.id}`);
+    await page.getByRole("button", { name: /Delete rivalry/ }).click();
+    await context.setOffline(true);
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete rivalry" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("Nothing was deleted. Check your connection");
+    await context.setOffline(false);
+    expect((await p.a.get(`/rivalries/${p.id}`)).status()).toBe(200);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.waitForURL("**/rivalries");
+    await expect(page.locator(".toast")).toContainText("deleted");
+    expect((await p.a.get(`/rivalries/${p.id}`)).status()).toBe(404);
+    await p.e.dispose();
+  });
+
+  test("21.21 failures › server error on a typed score changes nothing", async ({ page, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await page.goto(`/rivalries/${p.id}`);
+    await page.route(`**/api/rivalries/${p.id}/typed-score`, (route) => route.fulfill({ status: 500, body: "{}" }));
+    await scoreThatIsSaved(page, "5");
+    await expect(page.getByRole("alert").filter({ hasText: "Not saved." })).toContainText("Something went wrong on our side");
+    expect(score(await text(p.a, `/rivalries/${p.id}`))).toEqual([0, 0]);
+    await page.unroute(`**/api/rivalries/${p.id}/typed-score`);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".hero .num").first()).toHaveText("5");
+    await p.e.dispose();
+  });
+
+  test("21.21 failures › server error on a reset changes nothing", async ({ page, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await p.a.post(`/api/rivalries/${p.id}/games`, { data: game() });
+    await page.goto(`/rivalries/${p.id}`);
     await page.route(`**/api/rivalries/${p.id}/reset`, (route) => route.fulfill({ status: 500, body: "{}" }));
-    await page.getByRole("button", { name: /Reset to 0–0/ }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Reset to 0–0" }).click();
+    await confirmChange(page, "reset");
     await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("Something went wrong on our side");
+    expect(score(await text(p.a, `/rivalries/${p.id}`))).toEqual([1, 0]);
     await page.unroute(`**/api/rivalries/${p.id}/reset`);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.locator(".toast")).toContainText("Reset to 0–0");
     await p.e.dispose();
+  });
+
+  test("21.21 failures › server error on a delete changes nothing", async ({ page, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await page.goto(`/rivalries/${p.id}`);
+    await page.route(`**/api/rivalries/${p.id}`, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, body: "{}" }) : route.continue()));
+    await confirmChange(page, "delete");
+    await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("Something went wrong on our side");
+    expect((await p.a.get(`/rivalries/${p.id}`)).status()).toBe(200);
+    await p.e.dispose();
+  });
+
+  // A request that never gets an answer: the browser gives up after 15 seconds and says so.
+  test.describe("time-out", () => {
+    test.setTimeout(60_000);
+    const never = () => new Promise<void>(() => undefined);
+
+    test("21.21 failures › time-out on a typed score changes nothing", async ({ page, playwright, baseURL }) => {
+      const p = await pair(page.context().request, playwright, baseURL);
+      await page.goto(`/rivalries/${p.id}`);
+      await page.route(`**/api/rivalries/${p.id}/typed-score`, never);
+      await scoreThatIsSaved(page, "5");
+      await expect(page.getByRole("alert").filter({ hasText: "Not saved." })).toContainText("We didn’t get an answer in time", { timeout: 25_000 });
+      await p.e.dispose();
+    });
+
+    test("21.21 failures › time-out on a reset changes nothing", async ({ page, playwright, baseURL }) => {
+      const p = await pair(page.context().request, playwright, baseURL);
+      await page.goto(`/rivalries/${p.id}`);
+      await page.route(`**/api/rivalries/${p.id}/reset`, never);
+      await confirmChange(page, "reset");
+      await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("We didn’t get an answer in time", { timeout: 25_000 });
+      await p.e.dispose();
+    });
+
+    test("21.21 failures › time-out on a delete changes nothing", async ({ page, playwright, baseURL }) => {
+      const p = await pair(page.context().request, playwright, baseURL);
+      await page.goto(`/rivalries/${p.id}`);
+      await page.route(`**/api/rivalries/${p.id}`, (route) => (route.request().method() === "DELETE" ? never() : route.continue()));
+      await confirmChange(page, "delete");
+      await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("We didn’t get an answer in time", { timeout: 25_000 });
+      await p.e.dispose();
+    });
   });
 });
