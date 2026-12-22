@@ -20,13 +20,26 @@ const AddedContext = createContext<Store | null>(null);
 type ShownTypeStore = [GameType | null, Dispatch<SetStateAction<GameType | null>>];
 const ShownTypeContext = createContext<ShownTypeStore | null>(null);
 
+/** A typed score shown on the page at Save, before the server has answered. `settled` once the server has said yes: it goes when the page's own data arrives. */
+export interface TypedOverride {
+  gameType: GameType;
+  you: number;
+  rival: number;
+  settled: boolean;
+}
+type OverrideStore = [TypedOverride | null, Dispatch<SetStateAction<TypedOverride | null>>];
+const OverrideContext = createContext<OverrideStore | null>(null);
+
 /** Holds the games tapped on this page that the server's own numbers may not include yet. */
 export function AddedProvider({ children }: { children: ReactNode }) {
   const store = useState<PendingGame[]>([]);
   const shown = useState<GameType | null>(null);
+  const override = useState<TypedOverride | null>(null);
   return (
     <AddedContext.Provider value={store}>
-      <ShownTypeContext.Provider value={shown}>{children}</ShownTypeContext.Provider>
+      <ShownTypeContext.Provider value={shown}>
+        <OverrideContext.Provider value={override}>{children}</OverrideContext.Provider>
+      </ShownTypeContext.Provider>
     </AddedContext.Provider>
   );
 }
@@ -47,6 +60,24 @@ export function useShownType(pageType: GameType): GameType {
 export function ShownTypeSync({ pageType }: { pageType: GameType }) {
   const [, setShown] = useShownTypeStore();
   useEffect(() => setShown(null), [pageType, setShown]);
+  return null;
+}
+
+export function useOverrideStore(): OverrideStore {
+  const store = useContext(OverrideContext);
+  if (!store) throw new Error("useOverrideStore needs an AddedProvider");
+  return store;
+}
+
+/** The typed score on screen before the server's own numbers have it, or null. */
+export function useTypedOverride(): TypedOverride | null {
+  return useContext(OverrideContext)?.[0] ?? null;
+}
+
+/** Drops a saved typed score once the page's server data has arrived (it comes with the new numbers). Runs when `data` is a new render. */
+export function OverrideSync({ data }: { data: unknown }) {
+  const [, setOverride] = useOverrideStore();
+  useEffect(() => setOverride((current) => (current?.settled ? null : current)), [data, setOverride]);
   return null;
 }
 

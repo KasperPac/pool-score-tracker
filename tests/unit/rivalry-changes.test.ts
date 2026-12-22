@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../../lib/db.ts";
 import { deleteGame, getScore, listLatestGames, logGame, undoDeleteGame } from "../../lib/games.ts";
 import { getRivalry, joinByInvite, listRivalries, lookupInvite, startRivalry } from "../../lib/rivalries.ts";
-import { deleteRivalry, getRivalryActivity, parseScoreNumber, resetRivalry, setTypedScore, undoRivalryChange } from "../../lib/rivalry-changes.ts";
+import { activitySignature, changedLine, deleteRivalry, getRivalryActivity, parseScoreNumber, resetRivalry, setTypedScore, undoRivalryChange } from "../../lib/rivalry-changes.ts";
 import { getBreakdown } from "../../lib/scores.ts";
 import { addPlayer } from "../helpers/pglite.ts";
 
@@ -296,7 +296,7 @@ describe("a repeated request is applied once (20)", () => {
 describe("what the rival sees (7, 11, 15)", () => {
   it("records who and when for a typed score, a reset and a delete, from each player's side", async () => {
     const { alex, blair, rivalryId } = await pair("L1");
-    expect(await getRivalryActivity(db, blair, rivalryId)).toEqual({ deleted: null, latest: null });
+    expect(await getRivalryActivity(db, blair, rivalryId)).toEqual({ deleted: null, latest: null, changes: { "8-ball": null, "9-ball": null } });
 
     await setTypedScore(db, alex, rivalryId, { gameType: "9-ball", you: 12, rival: 9 });
     const seenByBlair = await getRivalryActivity(db, blair, rivalryId);
@@ -315,5 +315,47 @@ describe("what the rival sees (7, 11, 15)", () => {
     if (!del.ok) throw new Error("delete");
     await undoRivalryChange(db, alex, rivalryId, del.eventId);
     expect((await getRivalryActivity(db, blair, rivalryId))?.deleted).toBeNull();
+  });
+});
+
+describe("the changed line (check 8, 10, 13)", () => {
+  it("words a typed score and a reset from the viewer's side, today or on a day", () => {
+    const set = { id: "e1", kind: "set_score" as const, you: 30, rival: 24, by: "Sam", byYou: false, at: "2026-12-22T05:11:00Z" };
+    expect(changedLine(set, "2026-12-22")).toBe("Score set to 30–24 by Sam today");
+    expect(changedLine({ ...set, byYou: true, by: "you" }, "2026-12-23")).toBe("Score set to 30–24 by you on Tue 22 Dec");
+    expect(changedLine({ id: "e2", kind: "reset", by: "Sam", byYou: true, at: "2026-12-22T05:11:00Z" }, "2026-12-22")).toBe("Reset to 0–0 by you today");
+  });
+
+  it("is kept for each type, covers both types after a reset, and goes when a game of that type is logged after it", async () => {
+    const { alex, blair, rivalryId } = await pair("C1");
+    await setTypedScore(db, alex, rivalryId, { gameType: "8-ball", you: 5, rival: 3 });
+    let seen = await getRivalryActivity(db, blair, rivalryId);
+    expect(seen?.changes["8-ball"]).toMatchObject({ kind: "set_score", you: 3, rival: 5, by: "Alex C1" });
+    expect(seen?.changes["9-ball"]).toBeNull();
+
+    await logGame(db, blair, rivalryId, game(), new Date());
+    seen = await getRivalryActivity(db, blair, rivalryId);
+    expect(seen?.changes["8-ball"]).toBeNull();
+
+    await resetRivalry(db, alex, rivalryId);
+    seen = await getRivalryActivity(db, blair, rivalryId);
+    expect(seen?.changes["8-ball"]).toMatchObject({ kind: "reset" });
+    expect(seen?.changes["9-ball"]).toMatchObject({ kind: "reset" });
+
+    await logGame(db, blair, rivalryId, game({ gameType: "9-ball", wonBy: "sank_nine" }), new Date());
+    seen = await getRivalryActivity(db, blair, rivalryId);
+    expect(seen?.changes["9-ball"]).toBeNull();
+    expect(seen?.changes["8-ball"]).toMatchObject({ kind: "reset" });
+  });
+
+  it("gives the page a signature that moves with every change, and back with Undo", async () => {
+    const { alex, rivalryId } = await pair("C2");
+    const before = activitySignature((await getRivalryActivity(db, alex, rivalryId))!);
+    const set = await setTypedScore(db, alex, rivalryId, { gameType: "8-ball", you: 1, rival: 2 });
+    if (!set.ok) throw new Error("set");
+    const after = activitySignature((await getRivalryActivity(db, alex, rivalryId))!);
+    expect(after).not.toBe(before);
+    await undoRivalryChange(db, alex, rivalryId, set.eventId);
+    expect(activitySignature((await getRivalryActivity(db, alex, rivalryId))!)).toBe(before);
   });
 });

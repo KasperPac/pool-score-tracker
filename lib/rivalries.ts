@@ -40,9 +40,12 @@ export interface ListScore {
 export interface RivalryListItem extends Rivalry {
   eight: ListScore | null;
   nine: ListScore | null;
+  /** PST-1c: the rivalry has been reset (and the reset not undone), so its empty score reads 0–0 rather than saying nothing. */
+  reset: boolean;
 }
 
 interface ListRow extends RivalryRow {
+  was_reset: boolean;
   e_you: string;
   e_rival: string;
   n_you: string;
@@ -61,20 +64,22 @@ export async function listRivalries(db: Db, viewerId: string): Promise<RivalryLi
   const { rows } = await db.query<ListRow>(
     `select ${COLUMNS},
             ${count("8-ball", true)} as e_you, ${count("8-ball", false)} as e_rival,
-            ${count("9-ball", true)} as n_you, ${count("9-ball", false)} as n_rival
+            ${count("9-ball", true)} as n_you, ${count("9-ball", false)} as n_rival,
+            exists (select 1 from rivalry_events e where e.rivalry_id = r.id and e.kind = 'reset' and e.undone_at is null) as was_reset
        from ${FROM} where ${VISIBLE} order by r.created_at desc`,
     [viewerId],
   );
-  return rows.map((row) => ({ ...toRivalry(row), eight: pair(row.e_you, row.e_rival), nine: pair(row.n_you, row.n_rival) }));
+  return rows.map((row) => ({ ...toRivalry(row), eight: pair(row.e_you, row.e_rival), nine: pair(row.n_you, row.n_rival), reset: row.was_reset }));
 }
 
 /** "14–11 in 8-ball · 3–5 in 9-ball"; the 9-ball part only when there are 9-ball games; null with no games at all. */
-export function scoreLine(item: { eight: ListScore | null; nine: ListScore | null }): string | null {
+export function scoreLine(item: { eight: ListScore | null; nine: ListScore | null; reset?: boolean }): string | null {
   const parts: string[] = [];
   const nine = item.nine ? `${item.nine.you}–${item.nine.rival} in 9-ball` : null;
   if (item.eight) parts.push(`${item.eight.you}–${item.eight.rival} in 8-ball`);
   else if (nine) parts.push("0–0 in 8-ball");
   if (nine) parts.push(nine);
+  if (parts.length === 0 && item.reset) return "0–0 in 8-ball";
   return parts.length ? parts.join(" · ") : null;
 }
 

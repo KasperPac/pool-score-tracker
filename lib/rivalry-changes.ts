@@ -1,4 +1,5 @@
 import type { Db } from "./db";
+import { dayName } from "./dates";
 import { isGameType, type GameType } from "./game-options";
 import { isUuid } from "./validate";
 
@@ -138,11 +139,12 @@ export async function resetRivalry(db: Db, viewerId: string, rivalryId: string, 
 export async function deleteRivalry(db: Db, viewerId: string, rivalryId: string, input: { saveKey?: unknown } = {}): Promise<ChangeResult> {
   if (!isUuid(rivalryId)) return { ok: false, problem: "not-found" };
   const key = checkKey(input.saveKey);
+  // A retry of a delete whose answer was lost comes after the rivalry is already gone, so the repeat is recognised first (the key is this player's own).
+  const again = key.ok ? await earlierChange(db, viewerId, rivalryId, key.key) : null;
+  if (again?.ok) return again;
   const { rows: seen } = await db.query(`select 1 from rivalries r where r.id = $2 and ${VISIBLE_LIVE}`, [viewerId, rivalryId]);
   if (seen.length === 0) return { ok: false, problem: "not-found" };
-  if (!key.ok) return { ok: false, problem: "invalid" };
-  const again = await earlierChange(db, viewerId, rivalryId, key.key);
-  if (again) return again;
+  if (!key.ok || again) return { ok: false, problem: "invalid" };
 
   const { rows } = await db.query<{ id: string }>(
     `with r as (select r.id from rivalries r where r.id = $2 and ${VISIBLE_LIVE} for update),
@@ -207,7 +209,16 @@ export interface RivalryActivity {
     | { id: string; kind: "set_score"; gameType: GameType; you: number; rival: number; by: string; byYou: boolean; at: string }
     | { id: string; kind: "reset"; by: string; byYou: boolean; at: string }
     | null;
+  /**
+   * For each game type, the typed score or reset that is the latest change to that type's score, for the "Score set
+   * to … by …" line. Null once a game of that type is logged after it, and when there is none.
+   */
+  changes: Record<GameType, ScoreChange | null>;
 }
+
+export type ScoreChange =
+  | { id: string; kind: "set_score"; you: number; rival: number; by: string; byYou: boolean; at: string }
+  | { id: string; kind: "reset"; by: string; byYou: boolean; at: string };
 
 interface ActivityRow {
   id: string;
@@ -216,6 +227,7 @@ interface ActivityRow {
   seat1: number | null;
   seat2: number | null;
   at: string;
+  at_full: string;
   by_you: boolean;
   by_name: string;
   viewer_seat: 1 | 2;
@@ -232,6 +244,7 @@ export async function getRivalryActivity(db: Db, viewerId: string, rivalryId: st
   if (!isUuid(rivalryId)) return null;
   const { rows } = await db.query<ActivityRow>(
     `select e.id, e.kind, e.game_type, e.seat1, e.seat2, to_char(e.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at,
+            to_char(e.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_full,
             (e.by_player = $1) as by_you, case when e.by_player = $1 then 'you' else coalesce(bp.name, r.rival_name) end as by_name,
             case when r.player_1_id = $1 then 1 else 2 end as viewer_seat,
             to_char(r.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as deleted_at
@@ -252,5 +265,32 @@ export async function getRivalryActivity(db: Db, viewerId: string, rivalryId: st
     const mine = last.viewer_seat === 1;
     latest = { id: last.id, kind: "set_score", gameType: last.game_type, you: (mine ? last.seat1 : last.seat2) ?? 0, rival: (mine ? last.seat2 : last.seat1) ?? 0, ...view(last) };
   }
-  return { deleted: gone ? view(gone) : null, latest };
+  const { rows: later } = await db.query<{ game_type: GameType; at: string }>(
+    `select g.game_type, to_char(max(g.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at from games g where g.rivalry_id = $1 and g.deleted_at is null group by g.game_type`,
+    [rivalryId],
+  );
+  const changes: RivalryActivity["changes"] = { "8-ball": null, "9-ball": null };
+  for (const type of ["8-ball", "9-ball"] as const) {
+    // A reset covers both types; a typed score only its own. The newest of them is the one that counts.
+    const row = rows.find((entry) => entry.kind === "reset" || (entry.kind === "set_score" && entry.game_type === type));
+    if (!row) continue;
+    const gameAfter = later.find((entry) => entry.game_type === type);
+    if (gameAfter && gameAfter.at > row.at_full) continue;
+    const mine = row.viewer_seat === 1;
+    changes[type] = row.kind === "reset" ? { id: row.id, kind: "reset", ...view(row) } : { id: row.id, kind: "set_score", you: (mine ? row.seat1 : row.seat2) ?? 0, rival: (mine ? row.seat2 : row.seat1) ?? 0, ...view(row) };
+  }
+  return { deleted: gone ? view(gone) : null, latest, changes };
+}
+
+/** What the rivalry page was drawn from, in one string: the page checks it against the server's now and reloads its data when they differ. */
+export function activitySignature(activity: RivalryActivity): string {
+  return [activity.latest?.id ?? "-", activity.changes["8-ball"]?.id ?? "-", activity.changes["9-ball"]?.id ?? "-", activity.deleted ? "deleted" : "-"].join("|");
+}
+
+/** "Score set to 30–24 by you today", "Reset to 0–0 by Sam on Tue 22 Dec": the viewer's number comes first. `today` and the change's day are UTC days. */
+export function changedLine(change: ScoreChange, today: string): string {
+  const day = change.at.slice(0, 10);
+  const when = day === today ? "today" : `on ${dayName(day)}`;
+  const who = change.byYou ? "you" : change.by;
+  return change.kind === "reset" ? `Reset to 0–0 by ${who} ${when}` : `Score set to ${change.you}–${change.rival} by ${who} ${when}`;
 }

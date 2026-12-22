@@ -40,6 +40,10 @@ There is none. Sign-up needs no email to be sent or opened: the new player is si
 
 **Access rule:** a player reads only rivalries they are one of the two players of. Every read of rivalry data is a function in `lib/rivalries.ts` that takes the viewer's id; a rivalry the viewer isn't in looks exactly like one that doesn't exist. Later parts add their queries there, in the same shape. The database's own row-level security is not used, because Neon's default role bypasses it; the rule is tested instead (`tests/unit/schema-and-access.test.ts`, and over HTTP in `tests/e2e/access.spec.ts`).
 
+## Typing the score, resetting and deleting a rivalry (PST-1c)
+
+Either player can type a game type's score ("Edit score"), reset the rivalry to 0–0, or delete it, from the rivalry page, each with the saved bar's Undo (8 seconds). Nothing is removed until it is certain: a typed score is an adjustment kept beside the games, a reset marks the games deleted, a delete marks the rivalry deleted, and Undo reverses exactly that change (`db/migrations/0004_revise_reset_delete.sql`, `lib/rivalry-changes.ts`). The open rivalry page asks `/api/rivalries/<id>/activity` every 3 seconds while it is showing (`components/rivalry-watch.tsx`), so the other player sees a typed score or reset, or the "deleted" panel, within 5 seconds. A save that comes back "not found" asks at once.
+
 ## Running it
 
 ```

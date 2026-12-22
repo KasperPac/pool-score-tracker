@@ -21,6 +21,11 @@ export type SaveResult = { ok: true; gameId?: string } | { ok: false; reason: Fa
 
 export const SAVE_TIMEOUT_MS = 15_000;
 
+/** A 404 may mean the rivalry was deleted meanwhile: the page checks (once) and says so, rather than leave a tap that seems to work (PST-1c). */
+export function notifyMissing(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("pst-rivalry-check"));
+}
+
 /** The plain words shown when a save fails. The first is the approved wording; a server fault doesn't blame the connection. */
 export const NOT_SAVED: Record<FailureReason, { bold: string; rest: string }> = {
   offline: { bold: "Not saved.", rest: "Check your connection and try again. Your choices are still here." },
@@ -90,6 +95,7 @@ async function send(url: string, method: "POST" | "PATCH", okStatus: number, pay
       keepalive: true,
     });
     if (response.status === okStatus) return { ok: true, gameId: await answeredGameId(response) };
+    if (response.status === 404) notifyMissing();
     return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 && method === "PATCH" ? "gone" : "server" };
   } catch {
     // No answer at all: our own time-out fired (we can't say why), or the request never left the phone.
@@ -115,6 +121,7 @@ async function sendBare(url: string, method: "POST" | "DELETE", fetchImpl: typeo
   try {
     const response = await fetchImpl(url, { method, signal: controller.signal });
     if (response.status === 200) return { ok: true };
+    if (response.status === 404) notifyMissing();
     return { ok: false, reason: response.status === 401 ? "signed-out" : response.status === 404 ? "gone" : "server" };
   } catch {
     return { ok: false, reason: controller.signal.aborted ? "slow" : "offline" };
