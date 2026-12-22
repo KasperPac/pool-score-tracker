@@ -1,0 +1,21 @@
+import { currentPlayer } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { readJsonObject } from "@/lib/json-body";
+import { isSameOrigin } from "@/lib/origin";
+import { deleteRivalry } from "@/lib/rivalry-changes";
+
+function json(status: number, body: Record<string, unknown>): Response {
+  return Response.json(body, { status, headers: { "cache-control": "no-store" } });
+}
+
+/** Deletes the rivalry for both players. 200 done (with the event id for Undo), 400 not valid, 401 signed out, 404 not theirs. */
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOrigin(request)) return json(403, { error: "forbidden" });
+  const player = await currentPlayer();
+  if (!player) return json(401, { error: "signed-out" });
+  const input = (await readJsonObject(request)) ?? {};
+  const { id } = await params;
+  const result = await deleteRivalry(db(), player.id, id, { saveKey: input.saveKey });
+  if (!result.ok) return json(result.problem === "not-found" ? 404 : 400, { error: result.problem });
+  return json(200, { ok: true, eventId: result.eventId });
+}

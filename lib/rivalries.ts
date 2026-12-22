@@ -21,7 +21,7 @@ interface RivalryRow {
 // The access rule for rivalries: a player is one of the two players, or the rivalry doesn't exist for them.
 // Every read of rivalry data goes through a function here that takes the viewer's id; later parts
 // (games, venues, scores) add their queries to this file and keep the same shape.
-const VISIBLE = `(r.player_1_id = $1 or r.player_2_id = $1)`;
+const VISIBLE = `(r.player_1_id = $1 or r.player_2_id = $1) and r.deleted_at is null`;
 // The rival is shown by their own account name once they have joined; until then, by the name typed when the rivalry was started.
 const COLUMNS = `r.id, r.player_2_id, case when r.player_1_id = $1 then 1 else 2 end as viewer_seat,
   case when r.player_1_id = $1 then coalesce(p2.name, r.rival_name) else p1.name end as rival_name`;
@@ -54,8 +54,10 @@ const pair = (you: string, rival: string): ListScore | null => (Number(you) + Nu
 /** The viewer's rivalries with each one's 8-ball and 9-ball score, counted in the same query (no per-row request). */
 export async function listRivalries(db: Db, viewerId: string): Promise<RivalryListItem[]> {
   const mine = `case when r.player_1_id = $1 then 1 else 2 end`;
+  // Counted games plus any typed score (PST-1c), never below 0.
   const count = (type: string, mineWon: boolean) =>
-    `(select count(*) from games g where g.rivalry_id = r.id and g.deleted_at is null and g.game_type = '${type}' and g.winner_seat ${mineWon ? "=" : "<>"} ${mine})`;
+    `greatest(0, (select count(*) from games g where g.rivalry_id = r.id and g.deleted_at is null and g.game_type = '${type}' and g.winner_seat ${mineWon ? "=" : "<>"} ${mine})
+       + coalesce((select case when ${mineWon ? "" : "not "}(${mine} = 1) then a.seat1 else a.seat2 end from score_adjustments a where a.rivalry_id = r.id and a.game_type = '${type}'), 0))`;
   const { rows } = await db.query<ListRow>(
     `select ${COLUMNS},
             ${count("8-ball", true)} as e_you, ${count("8-ball", false)} as e_rival,
@@ -105,7 +107,7 @@ function newToken(): string {
 export async function issueInvite(db: Db, viewerId: string, rivalryId: string): Promise<string | null> {
   if (!isUuid(rivalryId)) return null;
   const { rows } = await db.query(
-    `select 1 from rivalries where id = $2 and player_1_id = $1 and player_2_id is null`,
+    `select 1 from rivalries where id = $2 and player_1_id = $1 and player_2_id is null and deleted_at is null`,
     [viewerId, rivalryId],
   );
   if (rows.length === 0) return null;
@@ -119,7 +121,7 @@ export async function isLiveInviteOf(db: Db, viewerId: string, rivalryId: string
   if (!isUuid(rivalryId)) return false;
   const { rows } = await db.query(
     `select 1 from invites i join rivalries r on r.id = i.rivalry_id
-      where i.token_hash = $1 and i.rivalry_id = $2 and i.used_by is null and r.player_1_id = $3 and r.player_2_id is null`,
+      where i.token_hash = $1 and i.rivalry_id = $2 and i.used_by is null and r.player_1_id = $3 and r.player_2_id is null and r.deleted_at is null`,
     [hashToken(token), rivalryId, viewerId],
   );
   return rows.length > 0;
@@ -147,7 +149,7 @@ export async function lookupInvite(db: Db, viewerId: string | null, token: strin
   const { rows } = await db.query<{ rivalry_id: string; used_by: string | null; inviter_id: string; inviter_name: string }>(
     `select i.rivalry_id, i.used_by, p.id as inviter_id, p.name as inviter_name
        from invites i join rivalries r on r.id = i.rivalry_id join players p on p.id = r.player_1_id
-      where i.token_hash = $1`,
+      where i.token_hash = $1 and r.deleted_at is null`,
     [hashToken(token)],
   );
   const row = rows[0];
@@ -167,7 +169,7 @@ export async function joinByInvite(db: Db, viewerId: string, token: string): Pro
   const { rows } = await db.query<{ id: string }>(
     `with locked as (
        select r.id from invites i join rivalries r on r.id = i.rivalry_id
-        where i.token_hash = $1 and i.used_by is null and r.player_2_id is null and r.player_1_id <> $2
+        where i.token_hash = $1 and i.used_by is null and r.player_2_id is null and r.player_1_id <> $2 and r.deleted_at is null
           for update of r
      ),
      claimed as (

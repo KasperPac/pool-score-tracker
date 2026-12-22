@@ -37,7 +37,7 @@ interface TypedScoreProps {
 
 function useLiveShown({ type, breakdown, otherOverall, knownIdsByType }: TypedScoreProps): { shown: GameType; live: Breakdown } {
   const shown = useShownType(type);
-  const base: Breakdown = shown === type ? breakdown : { overall: otherOverall, venues: [], wonBy: [], venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 } };
+  const base: Breakdown = shown === type ? breakdown : { overall: otherOverall, venues: [], wonBy: [], venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 }, typedIn: { you: 0, rival: 0 } };
   return { shown, live: useLive({ type: shown, breakdown: base, knownIds: knownIdsByType[shown] }) };
 }
 
