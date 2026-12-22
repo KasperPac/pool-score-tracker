@@ -3,8 +3,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { GameType } from "@/lib/game-options";
-import { withoutGames, type Breakdown } from "@/lib/scores";
+import { withGames, withoutGames, type Breakdown } from "@/lib/scores";
 import { BreakdownSections, ScoreHero, stateLine } from "./score-view";
+import { dayLabel } from "@/lib/dates";
+import { wonByListLabel } from "@/lib/game-options";
+import { useAdded } from "./added-games";
 import { useRemoved } from "./undo-bar";
 
 // The rivalry page's numbers and list, minus any game just deleted: the server's answer arrives a moment
@@ -13,26 +16,36 @@ import { useRemoved } from "./undo-bar";
 interface ScoreProps {
   type: GameType;
   breakdown: Breakdown;
+  /** The ids of the games the server's numbers already count, so a game tapped a moment ago is counted once. */
+  knownIds: string[];
 }
 
-export function LiveHero({ type, breakdown, viewerSeat, rivalName }: ScoreProps & { viewerSeat: 1 | 2; rivalName: string }) {
-  const { overall } = withoutGames(breakdown, useRemoved(), type);
+/** The server's numbers, minus the games just deleted, plus the games just tapped. */
+function useLive({ type, breakdown, knownIds }: ScoreProps): Breakdown {
+  const removed = useRemoved();
+  const added = useAdded(knownIds);
+  return withGames(withoutGames(breakdown, removed, type), added, type);
+}
+
+export function LiveHero({ viewerSeat, rivalName, ...score }: ScoreProps & { viewerSeat: 1 | 2; rivalName: string }) {
+  const { overall } = useLive(score);
   return <ScoreHero viewerSeat={viewerSeat} rivalName={rivalName} you={overall.you} rival={overall.rival} />;
 }
 
-export function LiveState({ type, breakdown, rivalName }: ScoreProps & { rivalName: string }) {
-  const { overall } = withoutGames(breakdown, useRemoved(), type);
+export function LiveState({ rivalName, ...score }: ScoreProps & { rivalName: string }) {
+  const { overall } = useLive(score);
+  const { type } = score;
   return <p className="state">{stateLine(type, rivalName, overall.you, overall.rival)}</p>;
 }
 
-export function LiveBreakdown({ type, breakdown }: ScoreProps) {
-  return <BreakdownSections breakdown={withoutGames(breakdown, useRemoved(), type)} />;
+export function LiveBreakdown(score: ScoreProps) {
+  return <BreakdownSections breakdown={useLive(score)} />;
 }
 
 /** "All N games", with N counting only the games still there. */
-export function LiveAllGames({ type, breakdown, shown, href }: ScoreProps & { shown: number; href: string }) {
-  const removed = useRemoved().filter((game) => game.gameType === type).length;
-  const total = breakdown.overall.games - removed;
+export function LiveAllGames({ shown, href, ...score }: ScoreProps & { shown: number; href: string }) {
+  const total = useLive(score).overall.games;
+  const removed = useRemoved().filter((game) => game.gameType === score.type).length;
   if (total <= shown - removed) return null;
   return (
     <Link className="link" href={href}>{`All ${total} games`}</Link>
@@ -45,3 +58,32 @@ export function HideWhenDeleted({ ids, children }: { ids: string[]; children: Re
   if (ids.length > 0 && ids.every((id) => removed.some((game) => game.gameId === id))) return null;
   return <>{children}</>;
 }
+
+/**
+ * The games just tapped, at the top of Latest games before the server's list has them. With `empty` it is its own
+ * "Latest games" section (the rivalry had no games to list); without it, it sits inside the list.
+ */
+export function PendingRows({ type, knownIds, rivalName, viewerSeat, today, empty }: { type: GameType; knownIds: string[]; rivalName: string; viewerSeat: 1 | 2; today: string; empty?: boolean }) {
+  const pending = useAdded(knownIds).filter((game) => game.gameType === type);
+  if (pending.length === 0) return null;
+  const rows = [...pending].reverse().map((game) => (
+    <li key={game.key} className={game.winner === "me" ? "game mine" : "game theirs"}>
+      <div className="row">
+        <i className={`mark sm p${game.winner === "me" ? viewerSeat : viewerSeat === 1 ? 2 : 1}`} aria-hidden="true" />
+        <div>
+          <b>{game.winner === "me" ? "You won" : `${rivalName} won`}</b>
+          <small>{game.wonBy ? wonByListLabel(game.gameType, game.wonBy) : "Tap to add details"}</small>
+        </div>
+      </div>
+    </li>
+  ));
+  const day = <li key="day" className="day">{dayLabel(pending[0].playedOn, today)}</li>;
+  if (!empty) return <>{day}{rows}</>;
+  return (
+    <section className="sec">
+      <h2>Latest games</h2>
+      <ul className="games">{day}{rows}</ul>
+    </section>
+  );
+}
+

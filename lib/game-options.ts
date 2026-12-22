@@ -62,14 +62,12 @@ export function wonByListLabel(type: GameType, code: string): string {
 }
 
 /**
- * The sentence in the foot of the sheet. Until the game is complete it says what is missing instead
- * (rule B8: the button stays live and says what's missing).
+ * The sentence in the foot of the edit sheet. Pub and way of winning are optional (PST-1b), so it only says what is there:
+ * "You won." / "You won at The Royal." / "You won. Clean black." / "You won at The Royal. Clean black."
  */
-export function summarySentence(input: { winner: string; opponent: string; type: GameType; venue: string | null; wonBy: WonBy | null }): { text: string; complete: boolean } {
+export function summarySentence(input: { winner: string; opponent: string; type: GameType; venue: string | null; wonBy: WonBy | null }): string {
   const venue = input.venue?.trim() ? input.venue.trim() : null;
-  if (!venue) return { text: "Pick where, and how it was won.", complete: false };
-  if (!input.wonBy) return { text: "Pick how it was won.", complete: false };
-  const option = findOption(input.type, input.wonBy);
-  if (!option) return { text: "Pick how it was won.", complete: false };
-  return { text: `${input.winner} won at ${venue}. ${option.sentence.replace("{opponent}", input.opponent)}`, complete: true };
+  const option = input.wonBy ? findOption(input.type, input.wonBy) : undefined;
+  const first = venue ? `${input.winner} won at ${venue}.` : `${input.winner} won.`;
+  return option ? `${first} ${option.sentence.replace("{opponent}", input.opponent)}` : first;
 }

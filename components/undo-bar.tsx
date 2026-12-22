@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { deleteGameRequest, editGameRequest, undoDeleteRequest, type GamePayload } from "@/lib/save-game";
+import { editGameRequest, undoDeleteRequest, type GamePayload } from "@/lib/save-game";
 import type { RemovedGame } from "@/lib/scores";
 
 /** How long the bar stays (the design rules' --toast-duration, 8000ms; N2). */
@@ -10,18 +10,17 @@ export const UNDO_MS = 8000;
 
 type Bar =
   | { kind: "deleted"; rivalryId: string; gameId: string }
-  | { kind: "saved"; rivalryId: string; gameId: string }
   | { kind: "edited"; rivalryId: string; gameId: string; before: GamePayload };
 
-const TEXT = { deleted: "Game deleted", saved: "Game saved", edited: "Changes saved" } as const;
+const TEXT = { deleted: "Game deleted", edited: "Changes saved" } as const;
 
 interface UndoApi {
   /** A game was deleted: it leaves the list and the numbers at once, and the bar offers to bring it back. */
   showDeleted: (game: RemovedGame & { rivalryId: string }) => void;
-  /** A new game was saved: the bar offers to take it back out. */
-  showSaved: (rivalryId: string, gameId: string) => void;
   /** A game was edited: the bar offers to put its old details back. */
   showEdited: (rivalryId: string, gameId: string, before: GamePayload) => void;
+  /** Asks the page for the server's newest numbers (after a one-tap log or a detail was saved). */
+  refresh: () => void;
 }
 
 const UndoContext = createContext<(UndoApi & { removed: RemovedGame[] }) | null>(null);
@@ -61,13 +60,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const api: UndoApi = {
+    refresh,
     showDeleted: ({ rivalryId, ...game }) => {
       setRemoved((current) => [...(refreshing ? current.filter((entry) => entry.gameId !== game.gameId) : []), game]);
       show({ kind: "deleted", rivalryId, gameId: game.gameId });
-      refresh();
-    },
-    showSaved: (rivalryId, gameId) => {
-      show({ kind: "saved", rivalryId, gameId });
       refresh();
     },
     showEdited: (rivalryId, gameId, before) => {
@@ -104,9 +100,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     const result =
       bar.kind === "deleted"
         ? await undoDeleteRequest(bar.rivalryId, bar.gameId)
-        : bar.kind === "saved"
-          ? await deleteGameRequest(bar.rivalryId, bar.gameId)
-          : await editGameRequest(bar.rivalryId, bar.gameId, bar.before);
+        : await editGameRequest(bar.rivalryId, bar.gameId, bar.before);
     setBusy(false);
     if (!result.ok) {
       setFailed(true);

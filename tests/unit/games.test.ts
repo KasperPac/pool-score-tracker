@@ -135,20 +135,17 @@ describe("venues are typed once per rivalry and offered again (check 4)", () => 
 });
 
 describe("what a game must have (check 3, required fields)", () => {
-  it("refuses a missing or unknown winner, type, way of winning, venue or date, and saves nothing", async () => {
+  it("refuses a missing or unknown winner, type or date, and a way of winning or venue that is wrong, and saves nothing", async () => {
     const alex = await addPlayer(db, "Alex R");
     const { rivalryId } = await rivalry(alex);
     const bad = [
       game({ winner: undefined }),
       game({ winner: "both" }),
       game({ gameType: "snooker" }),
-      game({ wonBy: undefined }),
+      game({ wonBy: "not_a_way" }),
       game({ wonBy: "sank_nine" }), // a 9-ball way in an 8-ball game
       game({ gameType: "9-ball", wonBy: "clean_black" }),
-      game({ venueName: "" }),
-      game({ venueName: "   " }),
       game({ venueName: "x".repeat(81) }),
-      game({ venueName: undefined }),
       game({ venueName: undefined, venueId: "nope" }),
       game({ playedOn: "yesterday" }),
       game({ playedOn: "2026-02-30" }),
