@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
-import { AddedProvider, AddedSync, ChangedLine, OverrideSync } from "@/components/added-games";
+import { AddedProvider, AddedSync, ChangedLine, HideWhenReset, OverrideSync } from "@/components/added-games";
 import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, LiveSwitch, HideWhenDeleted, PendingRows } from "@/components/live-score";
 import { EditScore, ManageRivalry } from "@/components/rivalry-actions";
 import { RivalryWatch } from "@/components/rivalry-watch";
@@ -98,18 +98,19 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
             <EditScore rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={mine} type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} otherTypedIn={otherBreakdown.typedIn} knownIdsByType={knownIdsByType} />
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
             {score.games > 0 || hasTypedPart(breakdown.typedIn) ? (
-              <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
+              <HideWhenReset><Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
                 <span>See the full score</span>
                 <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7.5 4l6 6-6 6" />
                 </svg>
-              </Link>
+              </Link></HideWhenReset>
             ) : null}
             {rivalry.rivalJoined ? null : (
               <div className="pending">
                 <p>{`${rivalry.rivalName} hasn’t joined yet. You can log games now; ${rivalry.rivalName} sees them after joining.`}</p>
               </div>
             )}
+            <HideWhenReset>
             {games.length === 0 ? <PendingRows type={type} knownIds={knownIds} rivalName={rivalry.rivalName} viewerSeat={mine} today={today} empty /> : null}
             {games.length > 0 ? (
               <HideWhenDeleted ids={games.map((game) => game.id)}>
@@ -159,6 +160,7 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
               </section>
               </HideWhenDeleted>
             ) : null}
+            </HideWhenReset>
             <ManageRivalry rivalryId={id} rivalName={rivalry.rivalName} eight={summary(type === "8-ball" ? breakdown : otherBreakdown)} nine={summary(type === "9-ball" ? breakdown : otherBreakdown)} />
           </div>
           <div className="col wide-only">

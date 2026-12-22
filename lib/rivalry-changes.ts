@@ -298,3 +298,15 @@ export function changedLine(change: ScoreChange, today: string): string {
   const who = change.byYou ? "you" : change.by;
   return change.kind === "reset" ? `Reset to 0–0 by ${who} ${when}` : `Score set to ${change.you}–${change.rival} by ${who} ${when}`;
 }
+
+/** One line of the reset / delete confirmation for a game type, or null when that type has nothing to lose. One game reads "the one 9-ball game"; a typed score with no games leaves "and its 0 games" out. */
+export function confirmationItem(kind: "reset" | "delete", type: GameType, score: { you: number; rival: number; games: number }): string | null {
+  const numbers = `${score.you}–${score.rival}`;
+  if (kind === "reset") {
+    if (score.games === 0) return null;
+    return score.games === 1 ? `The one ${type} game (${numbers})` : `All ${score.games} ${type} games (${numbers})`;
+  }
+  if (score.games === 0 && score.you + score.rival === 0) return null;
+  if (score.games === 0) return `The ${type} score, ${numbers}`;
+  return `The ${type} score, ${numbers}, and its ${score.games === 1 ? "one game" : `${score.games} games`}`;
+}

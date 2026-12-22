@@ -29,7 +29,7 @@ export interface TypedOverride {
   /** The other player reset the rivalry (PST-1c): both types show 0–0 until the page's data arrives. */
   reset?: boolean;
   /** The "Score set to … by …" / "Reset to 0–0 by …" line of each type, from the change check's answer (PST-1c); the page's own line replaces it when its data arrives. */
-  lines?: Record<GameType, string | null>;
+  lines?: Partial<Record<GameType, string | null>>;
 }
 type OverrideStore = [TypedOverride | null, Dispatch<SetStateAction<TypedOverride | null>>];
 const OverrideContext = createContext<OverrideStore | null>(null);
@@ -81,8 +81,15 @@ export function useTypedOverride(): TypedOverride | null {
 /** The line under the score about the latest typed score or reset: the page's own, or the one from the other player's change just seen. */
 export function ChangedLine({ type, line }: { type: GameType; line: string | null }) {
   const override = useTypedOverride();
-  const shown = override?.lines ? override.lines[type] : line;
-  return shown ? <p className="changed">{shown}</p> : null;
+  const own = override?.lines?.[type];
+  const shown = own === undefined ? line : own;
+  // Always on the page, so a screen reader announces the line when it appears (the Undo bar's pattern).
+  return <div role="status" aria-live="polite">{shown ? <p className="changed">{shown}</p> : null}</div>;
+}
+
+/** Hides its children once the other player's reset has been seen, until the page's own data arrives: the games and the link to the full score are gone with the score. */
+export function HideWhenReset({ children }: { children: ReactNode }) {
+  return useTypedOverride()?.reset ? null : <>{children}</>;
 }
 
 /** Drops a saved typed score once the page's server data has arrived (it comes with the new numbers). Runs when `data` is a new render. */

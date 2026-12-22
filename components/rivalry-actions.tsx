@@ -5,8 +5,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } fr
 import { createPortal } from "react-dom";
 import type { GameType } from "@/lib/game-options";
 import { deleteRivalryRequest, notDone, resetRequest, typedScoreRequest } from "@/lib/rivalry-requests";
-import { parseScoreNumber } from "@/lib/rivalry-changes";
+import { changedLine, confirmationItem, parseScoreNumber } from "@/lib/rivalry-changes";
 import type { FailureReason } from "@/lib/save-game";
+import { utcDay } from "@/lib/dates";
 import { useOverrideStore } from "./added-games";
 import { useLiveShown } from "./live-score";
 import { NoticeIcon } from "./notice-icon";
@@ -122,7 +123,9 @@ function ScoreSheet({ rivalryId, rivalName, viewerSeat, shown, you, rival, other
       setFailure(result.reason);
       return;
     }
-    setOverride({ gameType: shown, you: y, rival: r, settled: true });
+    // The "Score set to … by you" line takes the new numbers with the score, as the other player's page does from the change check.
+    const line = changedLine({ id: result.eventId, kind: "set_score", you: y, rival: r, by: "you", byYou: true, at: new Date().toISOString() }, utcDay());
+    setOverride({ gameType: shown, you: y, rival: r, settled: true, lines: { [shown]: line } });
     onClose();
     showRivalryChange(rivalryId, result.eventId, `Score set to ${y}–${r}`);
     refresh();
@@ -202,10 +205,6 @@ export function EditScore({ rivalryId, rivalName, viewerSeat, ...scores }: Commo
 
 type Kind = "reset" | "delete";
 
-function games(count: number): string {
-  return `${count} ${count === 1 ? "game" : "games"}`;
-}
-
 function ConfirmSheet({ kind, rivalryId, rivalName, eight, nine, opener, onClose }: { kind: Kind; rivalryId: string; rivalName: string; eight: Summary; nine: Summary; opener: HTMLElement | null; onClose: () => void }) {
   const ids = useId();
   const router = useRouter();
@@ -220,8 +219,8 @@ function ConfirmSheet({ kind, rivalryId, rivalName, eight, nine, opener, onClose
   const isReset = kind === "reset";
   const items: string[] = [];
   for (const [type, score] of [["8-ball", eight], ["9-ball", nine]] as const) {
-    if (isReset && score.games > 0) items.push(`All ${score.games} ${type} ${score.games === 1 ? "game" : "games"} (${score.you}–${score.rival})`);
-    if (!isReset && (score.games > 0 || score.you + score.rival > 0)) items.push(`The ${type} score, ${score.you}–${score.rival}, and its ${games(score.games)}`);
+    const item = confirmationItem(kind, type, score);
+    if (item) items.push(item);
   }
   if (isReset && (eight.typed || nine.typed)) items.push("Any typed score");
   if (!isReset) items.push(`${rivalName}’s access to it, and any unused invite link`);
