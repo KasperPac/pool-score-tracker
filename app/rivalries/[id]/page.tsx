@@ -1,0 +1,150 @@
+import Link from "next/link";
+import { EditGame, LogGame } from "@/components/log-game";
+import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, HideWhenDeleted } from "@/components/live-score";
+import { GameTypeSwitch } from "@/components/score-view";
+import { UndoProvider } from "@/components/undo-bar";
+import { TopBar } from "@/components/top-bar";
+import { requirePlayer } from "@/lib/auth";
+import { dayLabel, dayName, utcDay } from "@/lib/dates";
+import { db } from "@/lib/db";
+import { isGameType, wonByListLabel, type GameType } from "@/lib/game-options";
+import { listLatestGames, listVenues, type GameRow } from "@/lib/games";
+import { getRivalry } from "@/lib/rivalries";
+import { getBreakdown } from "@/lib/scores";
+
+export const metadata = { title: "Pool Score Tracker" };
+// Never cached: a game either player saves is in the other's next load (check 5).
+export const dynamic = "force-dynamic";
+
+const LATEST_GAMES = 5;
+
+/** Games in the order they come, with a heading each time the day or the venue changes. */
+function groupGames(games: GameRow[]): { key: string; day: string; venue: string; games: GameRow[] }[] {
+  const groups: { key: string; day: string; venue: string; games: GameRow[] }[] = [];
+  for (const game of games) {
+    const last = groups.at(-1);
+    if (last && last.day === game.playedOn && last.venue === game.venueName) last.games.push(game);
+    else groups.push({ key: game.id, day: game.playedOn, venue: game.venueName, games: [game] });
+  }
+  return groups;
+}
+
+export default async function RivalryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; all?: string }> }) {
+  const { id } = await params;
+  const { type: typeParam, all } = await searchParams;
+  const player = await requirePlayer(`/rivalries/${id}`);
+  const rivalry = await getRivalry(db(), player.id, id);
+
+  // Rule A1: no name, score, venue or game anywhere on this page, including the title and the top bar, unless the viewer is in the rivalry.
+  if (!rivalry) {
+    return (
+      <>
+        <TopBar action={{ href: "/account", label: "Account" }} />
+        <main className="wrap">
+          <div className="panel">
+            <h1>You don’t have access to this rivalry</h1>
+            <p>A rivalry is private to its two players. If a mate invited you, open the link they sent.</p>
+            <Link className="btn" href="/rivalries">
+              Your rivalries
+            </Link>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  const type: GameType = isGameType(typeParam) ? typeParam : "8-ball";
+  const showAll = all === "1";
+  const [breakdown, games, venues] = await Promise.all([
+    getBreakdown(db(), player.id, id, type),
+    listLatestGames(db(), player.id, id, type, showAll ? null : LATEST_GAMES),
+    listVenues(db(), player.id, id),
+  ]);
+  const today = utcDay();
+  const mine = rivalry.viewerSeat;
+  const theirs = rivalry.viewerSeat === 1 ? 2 : 1;
+  const score = breakdown.overall;
+
+  return (
+    <UndoProvider>
+      <TopBar
+        back={{ href: "/rivalries", label: "Rivalries" }}
+        title={`You v ${rivalry.rivalName}`}
+        action={!rivalry.rivalJoined && rivalry.viewerSeat === 1 ? { href: `/rivalries/${id}/invite`, label: "Invite" } : { href: "/account", label: "Account" }}
+      />
+      <main className="wrap">
+        <div className="desk">
+          <div className="col">
+            <GameTypeSwitch base={`/rivalries/${id}`} type={type} />
+            <LiveHero type={type} breakdown={breakdown} viewerSeat={mine} rivalName={rivalry.rivalName} />
+            <LiveState type={type} breakdown={breakdown} rivalName={rivalry.rivalName} />
+            <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
+            {score.games > 0 ? (
+              <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
+                <span>See the full score</span>
+                <svg className="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7.5 4l6 6-6 6" />
+                </svg>
+              </Link>
+            ) : null}
+            {rivalry.rivalJoined ? null : (
+              <div className="pending">
+                <p>{`${rivalry.rivalName} hasn’t joined yet. You can log games now; ${rivalry.rivalName} sees them after joining.`}</p>
+              </div>
+            )}
+            {games.length > 0 ? (
+              <HideWhenDeleted ids={games.map((game) => game.id)}>
+              <section className="sec">
+                <h2>{showAll ? "All games" : "Latest games"}</h2>
+                <ul className="games">
+                  {groupGames(games).flatMap((group) => [
+                    <HideWhenDeleted key={`${group.key}-day`} ids={group.games.map((game) => game.id)}>
+                      <li className="day">{`${dayLabel(group.day, today)}, ${group.venue}`}</li>
+                    </HideWhenDeleted>,
+                    ...group.games.map((game) => (
+                      <HideWhenDeleted key={game.id} ids={[game.id]}>
+                      <li className={game.viewerWon ? "game mine" : "game theirs"}>
+                        <EditGame
+                          rivalryId={id}
+                          rivalName={rivalry.rivalName}
+                          viewerSeat={mine}
+                          venues={venues}
+                          game={{
+                            id: game.id,
+                            winner: game.viewerWon ? "me" : "rival",
+                            gameType: game.gameType,
+                            playedOn: game.playedOn,
+                            venueId: game.venueId,
+                            wonBy: game.wonBy,
+                            loggedLine: `Logged by ${game.loggedBy === "you" ? "you" : rivalry.rivalName} on ${dayName(game.loggedOn)}.`,
+                          }}
+                        >
+                          <i className={`mark sm p${game.viewerWon ? mine : theirs}`} aria-hidden="true" />
+                          <div>
+                            <b>{game.viewerWon ? "You won" : `${rivalry.rivalName} won`}</b>
+                            <small>
+                              {wonByListLabel(game.gameType, game.wonBy)}
+                              {game.editedBy ? `, edited by ${game.editedBy === "you" ? "you" : rivalry.rivalName}` : ""}
+                            </small>
+                          </div>
+                        </EditGame>
+                      </li>
+                      </HideWhenDeleted>
+                    )),
+                  ])}
+                </ul>
+                {!showAll && score.games > games.length ? (
+                  <LiveAllGames type={type} breakdown={breakdown} shown={games.length} href={`/rivalries/${id}?${type === "9-ball" ? "type=9-ball&" : ""}all=1`} />
+                ) : null}
+              </section>
+              </HideWhenDeleted>
+            ) : null}
+          </div>
+          <div className="col wide-only">
+            <LiveBreakdown type={type} breakdown={breakdown} />
+          </div>
+        </div>
+      </main>
+    </UndoProvider>
+  );
+}
