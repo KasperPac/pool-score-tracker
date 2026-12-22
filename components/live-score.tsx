@@ -30,6 +30,7 @@ function useLive({ type, breakdown, knownIds }: ScoreProps): Breakdown {
 
 /** A typed score just saved shows at once: the score is what was typed, and "Typed in" is its difference from the games counted. */
 function withTyped(breakdown: Breakdown, override: TypedOverride | null, type: GameType): Breakdown {
+  if (override?.reset) return { ...breakdown, overall: { you: 0, rival: 0, games: 0 }, typedIn: { you: 0, rival: 0 } };
   if (!override || override.gameType !== type) return breakdown;
   const counted = { you: breakdown.overall.you - breakdown.typedIn.you, rival: breakdown.overall.rival - breakdown.typedIn.rival };
   return { ...breakdown, overall: { ...breakdown.overall, you: override.you, rival: override.rival }, typedIn: { you: override.you - counted.you, rival: override.rival - counted.rival } };

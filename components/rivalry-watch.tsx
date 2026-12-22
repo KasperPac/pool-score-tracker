@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { activitySignature, type RivalryActivity } from "@/lib/rivalry-changes";
 import { TopBar } from "./top-bar";
+import { useOverrideStore } from "./added-games";
 import { useUndo } from "./undo-bar";
 
 /** How often the open rivalry page asks what changed (the design's "within 5 seconds"). One small request, only while the page is showing. */
@@ -17,6 +18,7 @@ export const WATCH_MS = 1000;
 export function RivalryWatch({ rivalryId, signature, children }: { rivalryId: string; signature: string; children: ReactNode }) {
   const { refresh } = useUndo();
   const [gone, setGone] = useState<string | null>(null);
+  const [, setOverride] = useOverrideStore();
   const asked = useRef(signature);
 
   useEffect(() => {
@@ -40,7 +42,17 @@ export function RivalryWatch({ rivalryId, signature, children }: { rivalryId: st
         }
         const now = activitySignature(activity);
         if (now !== asked.current) {
+          const before = asked.current.split("|")[0];
           asked.current = now;
+          // A new typed score or reset shows at once, from this answer (as a delete does); the page's own data reloads after it.
+          const latest = activity.latest;
+          if (latest && !latest.byYou && latest.id !== before) {
+            if (latest.kind === "reset" && activity.changes["8-ball"]?.id === latest.id && activity.changes["9-ball"]?.id === latest.id) {
+              setOverride({ gameType: "8-ball", you: 0, rival: 0, settled: true, reset: true });
+            } else if (latest.kind === "set_score" && activity.changes[latest.gameType]?.id === latest.id) {
+              setOverride({ gameType: latest.gameType, you: latest.you, rival: latest.rival, settled: true });
+            }
+          }
           refresh();
         }
       } catch {
@@ -59,7 +71,7 @@ export function RivalryWatch({ rivalryId, signature, children }: { rivalryId: st
       clearInterval(timer);
       window.removeEventListener("pst-rivalry-check", now);
     };
-  }, [rivalryId, refresh]);
+  }, [rivalryId, refresh, setOverride]);
 
   if (gone === null) return <>{children}</>;
   return (

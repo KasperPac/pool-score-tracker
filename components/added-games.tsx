@@ -26,6 +26,8 @@ export interface TypedOverride {
   you: number;
   rival: number;
   settled: boolean;
+  /** The other player reset the rivalry (PST-1c): both types show 0–0 until the page's data arrives. */
+  reset?: boolean;
 }
 type OverrideStore = [TypedOverride | null, Dispatch<SetStateAction<TypedOverride | null>>];
 const OverrideContext = createContext<OverrideStore | null>(null);

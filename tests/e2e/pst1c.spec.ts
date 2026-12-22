@@ -392,6 +392,24 @@ test.describe("PST-1c in a browser", () => {
     await p.e.dispose();
   });
 
+  test("21.7 typed score › the rival's open page shows a typed score and a reset from the check's answer, not the full reload", async ({ page, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await page.goto(`/rivalries/${p.id}`);
+    await expect(page.locator(".hero .num").first()).toHaveText("0");
+    // The page's own data reload is held for 6 seconds: the numbers must come from the change check's answer.
+    await page.route((url) => url.searchParams.has("_rsc"), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await route.continue();
+    });
+    await typed(p.e, p.id, { you: 9, rival: 12 });
+    await expect(page.locator(".hero .num").first()).toHaveText("12", { timeout: 3000 });
+    await expect(page.locator(".hero .num").nth(1)).toHaveText("9");
+    await p.e.post(`/api/rivalries/${p.id}/reset`, { data: { saveKey: key() } });
+    await expect(page.locator(".hero .num").first()).toHaveText("0", { timeout: 3000 });
+    await expect(page.locator(".hero .num").nth(1)).toHaveText("0");
+    await p.e.dispose();
+  });
+
   test("21.8 reset › confirmation names the rival, Cancel changes nothing", async ({ page, playwright, baseURL }) => {
     const p = await pair(page.context().request, playwright, baseURL);
     await p.a.post(`/api/rivalries/${p.id}/games`, { data: game() });
