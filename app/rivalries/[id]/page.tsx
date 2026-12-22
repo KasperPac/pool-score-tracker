@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { EditGame, LogGame } from "@/components/log-game";
 import { AddedProvider, AddedSync } from "@/components/added-games";
-import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, HideWhenDeleted, PendingRows } from "@/components/live-score";
-import { GameTypeSwitch } from "@/components/score-view";
+import { LiveAllGames, LiveBreakdown, LiveHero, LiveState, LiveSwitch, HideWhenDeleted, PendingRows } from "@/components/live-score";
 import { UndoProvider } from "@/components/undo-bar";
 import { TopBar } from "@/components/top-bar";
 import { requirePlayer } from "@/lib/auth";
@@ -57,16 +56,21 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
   // The page opens on the type of the rivalry's last game (8-ball when there is none); a type in the address wins.
   const type: GameType = isGameType(typeParam) ? typeParam : ((await lastGameType(db(), player.id, id)) ?? "8-ball");
   const showAll = all === "1";
-  const [breakdown, games, venues] = await Promise.all([
+  // The other type's score comes too (its totals only, no names), so the page can move to it at the tap on the switch, before the address has changed.
+  const other: GameType = type === "8-ball" ? "9-ball" : "8-ball";
+  const [breakdown, games, venues, otherBreakdown, otherGames] = await Promise.all([
     getBreakdown(db(), player.id, id, type),
     listLatestGames(db(), player.id, id, type, showAll ? null : LATEST_GAMES),
     listVenues(db(), player.id, id),
+    getBreakdown(db(), player.id, id, other),
+    listLatestGames(db(), player.id, id, other, showAll ? null : LATEST_GAMES),
   ]);
   const today = utcDay();
   const mine = rivalry.viewerSeat;
   const theirs = rivalry.viewerSeat === 1 ? 2 : 1;
   const score = breakdown.overall;
   const knownIds = games.map((game) => game.id);
+  const knownIdsByType = { [type]: knownIds, [other]: otherGames.map((game) => game.id) } as Record<GameType, string[]>;
 
   return (
     <UndoProvider>
@@ -80,9 +84,9 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
       <main className="wrap">
         <div className="desk">
           <div className="col">
-            <GameTypeSwitch base={`/rivalries/${id}`} type={type} />
-            <LiveHero type={type} breakdown={breakdown} knownIds={knownIds} viewerSeat={mine} rivalName={rivalry.rivalName} />
-            <LiveState type={type} breakdown={breakdown} knownIds={knownIds} rivalName={rivalry.rivalName} />
+            <LiveSwitch base={`/rivalries/${id}`} type={type} />
+            <LiveHero type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} viewerSeat={mine} rivalName={rivalry.rivalName} />
+            <LiveState type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} rivalName={rivalry.rivalName} />
             <LogGame rivalryId={id} rivalName={rivalry.rivalName} viewerSeat={rivalry.viewerSeat} gameType={type} venues={venues} />
             {score.games > 0 ? (
               <Link className="more" href={`/rivalries/${id}/score${type === "9-ball" ? "?type=9-ball" : ""}`}>
@@ -148,7 +152,7 @@ export default async function RivalryPage({ params, searchParams }: { params: Pr
             ) : null}
           </div>
           <div className="col wide-only">
-            <LiveBreakdown type={type} breakdown={breakdown} knownIds={knownIds} />
+            <LiveBreakdown type={type} breakdown={breakdown} otherOverall={otherBreakdown.overall} knownIdsByType={knownIdsByType} />
           </div>
         </div>
       </main>

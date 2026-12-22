@@ -4,10 +4,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { GameType } from "@/lib/game-options";
 import { withGames, withoutGames, type Breakdown } from "@/lib/scores";
-import { BreakdownSections, ScoreHero, stateLine } from "./score-view";
+import { BreakdownSections, GameTypeSwitch, ScoreHero, stateLine } from "./score-view";
 import { dayLabel } from "@/lib/dates";
 import { wonByListLabel } from "@/lib/game-options";
-import { useAdded } from "./added-games";
+import { ShownTypeSync, useAdded, useShownType } from "./added-games";
 import { useRemoved } from "./undo-bar";
 
 // The rivalry page's numbers and list, minus any game just deleted: the server's answer arrives a moment
@@ -27,19 +27,43 @@ function useLive({ type, breakdown, knownIds }: ScoreProps): Breakdown {
   return withGames(withoutGames(breakdown, removed, type), added, type);
 }
 
-export function LiveHero({ viewerSeat, rivalName, ...score }: ScoreProps & { viewerSeat: 1 | 2; rivalName: string }) {
-  const { overall } = useLive(score);
+/** The page's own type in full, and the other type's totals, so the score can show the type just chosen in the details before the address has moved. */
+interface TypedScoreProps {
+  type: GameType;
+  breakdown: Breakdown;
+  otherOverall: Breakdown["overall"];
+  knownIdsByType: Record<GameType, string[]>;
+}
+
+function useLiveShown({ type, breakdown, otherOverall, knownIdsByType }: TypedScoreProps): { shown: GameType; live: Breakdown } {
+  const shown = useShownType(type);
+  const base: Breakdown = shown === type ? breakdown : { overall: otherOverall, venues: [], wonBy: [], venueNone: { you: 0, rival: 0 }, wonByNone: { you: 0, rival: 0 } };
+  return { shown, live: useLive({ type: shown, breakdown: base, knownIds: knownIdsByType[shown] }) };
+}
+
+/** The 8-ball / 9-ball switch, on the type just chosen in the details when there is one. */
+export function LiveSwitch({ base, type }: { base: string; type: GameType }) {
+  return (
+    <>
+      <ShownTypeSync pageType={type} />
+      <GameTypeSwitch base={base} type={useShownType(type)} />
+    </>
+  );
+}
+
+export function LiveHero({ viewerSeat, rivalName, ...score }: TypedScoreProps & { viewerSeat: 1 | 2; rivalName: string }) {
+  const { overall } = useLiveShown(score).live;
   return <ScoreHero viewerSeat={viewerSeat} rivalName={rivalName} you={overall.you} rival={overall.rival} />;
 }
 
-export function LiveState({ rivalName, ...score }: ScoreProps & { rivalName: string }) {
-  const { overall } = useLive(score);
-  const { type } = score;
-  return <p className="state">{stateLine(type, rivalName, overall.you, overall.rival)}</p>;
+export function LiveState({ rivalName, ...score }: TypedScoreProps & { rivalName: string }) {
+  const { shown, live } = useLiveShown(score);
+  return <p className="state">{stateLine(shown, rivalName, live.overall.you, live.overall.rival)}</p>;
 }
 
-export function LiveBreakdown(score: ScoreProps) {
-  return <BreakdownSections breakdown={useLive(score)} />;
+/** The names and ways of winning stay on the page's own type until the address has moved. */
+export function LiveBreakdown({ type, breakdown, knownIdsByType }: TypedScoreProps) {
+  return <BreakdownSections breakdown={useLive({ type, breakdown, knownIds: knownIdsByType[type] })} />;
 }
 
 /** "All N games", with N counting only the games still there. */

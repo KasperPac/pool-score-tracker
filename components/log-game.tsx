@@ -7,7 +7,7 @@ import { dayLabel, localDay } from "@/lib/dates";
 import { GAME_TYPES, isGameType, summarySentence, wonByChoices, wonByListLabel, type GameType, type WonBy } from "@/lib/game-options";
 import { DETAIL_NOT_SAVED, NOT_COUNTED, NOT_DELETED, NOT_SAVED, deleteGameRequest, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
 import { cleanVenueName, matchVenue } from "@/lib/venues";
-import { useAddedStore, type PendingGame } from "./added-games";
+import { useAddedStore, useShownTypeStore, type PendingGame } from "./added-games";
 import { NoticeIcon } from "./notice-icon";
 import { useUndo } from "./undo-bar";
 
@@ -351,6 +351,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   const router = useRouter();
   const { refresh } = useUndo();
   const [, setAdded] = useAddedStore();
+  const [, setShownType] = useShownTypeStore();
   const [current, setCurrent] = useState<Current | null>(null);
   const [newVenue, setNewVenue] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -362,6 +363,8 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   const buttons = useRef<Record<Winner, HTMLButtonElement | null>>({ me: null, rival: null });
   const lastWinner = useRef<Winner>("me");
   const failedDetail = useRef<Current["detailFailed"]>(null);
+  /** The type change the last failed save was for, so "Try again" asks for it again. */
+  const failedType = useRef<{ type: GameType; wonBy: WonBy | null } | null>(null);
   const playedOnOf = useRef(new Map<string, string>());
   // Details and Undo for one game go one after another, so a choice never reaches the server before the game does.
   const chain = useRef<Promise<void>>(Promise.resolve());
@@ -458,30 +461,48 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     if (!game || game.failure) return;
     const next = { ...game, ...patch, touched: true, pending: game.pending + 1 };
     set(next);
-    // The score on screen stays on the type the page shows until the page has moved (see the effect below), so the win never drops out of view.
-    updateScore(game.key, { venueId: next.venueId, venueName: next.venueName, wonBy: next.wonBy, ...(next.type === gameType ? { gameType: next.type } : {}) });
-    if (patch.type && patch.type !== gameType) router.replace(`/rivalries/${rivalryId}${patch.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
+    // The switch and the score move to the new type at once, with the game in it; a failed save puts both back (below).
+    updateScore(game.key, { venueId: next.venueId, venueName: next.venueName, wonBy: next.wonBy, gameType: next.type });
+    if (patch.type && patch.type !== game.type) {
+      setShownType(patch.type);
+      router.replace(`/rivalries/${rivalryId}${patch.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
+    }
     failedDetail.current = which;
     const playedOn = playedOnOf.current.get(game.key) ?? localDay();
     chain.current = chain.current.then(async () => {
       const gameId = await saves.current.get(game.key);
       const ok = gameId && !undone.current.has(game.key) ? await saveDetails(game.key, gameId, latest.current?.key === game.key ? latest.current : next, playedOn) : false;
-      if (latest.current?.key === game.key) patchCurrent(game.key, { pending: Math.max(0, latest.current.pending - 1) });
+      if (latest.current?.key === game.key) {
+        patchCurrent(game.key, { pending: Math.max(0, latest.current.pending - 1) });
+        if (!ok && patch.type && patch.type !== game.type && latest.current.type === patch.type && !undone.current.has(game.key)) {
+          failedType.current = { type: patch.type, wonBy: patch.wonBy ?? null };
+          patchCurrent(game.key, { type: game.type, wonBy: game.wonBy });
+          updateScore(game.key, { gameType: game.type, wonBy: game.wonBy });
+          setShownType(game.type);
+          router.replace(`/rivalries/${rivalryId}${game.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
+        }
+      }
       if (ok) refresh();
     });
   }
 
-  // The switch moves first and the score follows: once the page shows the game's type, the overlay counts the game there.
+  // A pub just typed joins the list once the page has refreshed: the chip for it shows as chosen, as the "Saved" line says.
   useEffect(() => {
     const game = latest.current;
-    if (game && game.type === gameType) updateScore(game.key, { gameType });
+    if (!game || game.venueId || !game.venueName) return;
+    const same = matchVenue(venues, game.venueName);
+    if (same) {
+      set({ ...game, venueId: same.id, venueName: null });
+      updateScore(game.key, { venueId: same.id, venueName: null });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameType]);
+  }, [venues]);
 
   function retryDetail() {
     const game = latest.current;
     if (!game) return;
-    choose({}, game.detailFailed ?? "pub");
+    if (game.detailFailed === "game type" && failedType.current) choose({ type: failedType.current.type, wonBy: failedType.current.wonBy }, "game type");
+    else choose({}, game.detailFailed ?? "pub");
   }
 
   function undo() {

@@ -16,10 +16,38 @@ type Store = [PendingGame[], Dispatch<SetStateAction<PendingGame[]>>];
 
 const AddedContext = createContext<Store | null>(null);
 
+/** The type the player has just chosen in the details, shown before the page's address has moved to it. */
+type ShownTypeStore = [GameType | null, Dispatch<SetStateAction<GameType | null>>];
+const ShownTypeContext = createContext<ShownTypeStore | null>(null);
+
 /** Holds the games tapped on this page that the server's own numbers may not include yet. */
 export function AddedProvider({ children }: { children: ReactNode }) {
   const store = useState<PendingGame[]>([]);
-  return <AddedContext.Provider value={store}>{children}</AddedContext.Provider>;
+  const shown = useState<GameType | null>(null);
+  return (
+    <AddedContext.Provider value={store}>
+      <ShownTypeContext.Provider value={shown}>{children}</ShownTypeContext.Provider>
+    </AddedContext.Provider>
+  );
+}
+
+export function useShownTypeStore(): ShownTypeStore {
+  const store = useContext(ShownTypeContext);
+  if (!store) throw new Error("useShownTypeStore needs an AddedProvider");
+  return store;
+}
+
+/** The type to show: the one just chosen in the details until the page's own type (from its address) has caught up. */
+export function useShownType(pageType: GameType): GameType {
+  const shown = useContext(ShownTypeContext)?.[0] ?? null;
+  return shown ?? pageType;
+}
+
+/** Forgets the chosen type once the page's type changes: the address has moved (or the player followed the switch). */
+export function ShownTypeSync({ pageType }: { pageType: GameType }) {
+  const [, setShown] = useShownTypeStore();
+  useEffect(() => setShown(null), [pageType, setShown]);
+  return null;
 }
 
 export function useAddedStore(): Store {

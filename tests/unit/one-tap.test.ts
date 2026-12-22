@@ -120,6 +120,15 @@ describe("T2/T3 details filled in afterwards", () => {
     expect((await listLatestGames(db, alex, rivalryId, "8-ball", null))[0].editedBy).toBe("you");
   });
 
+  it("20.14 F6: the creator clearing a pub with fill:true is marked edited, and the pub is gone", async () => {
+    const { alex, rivalryId } = await setup("Tap Fd");
+    const logged = await logGame(db, alex, rivalryId, tap({ venueName: "The Royal" }), NOW);
+    if (!logged.ok) throw new Error("not logged");
+    expect((await editGame(db, alex, rivalryId, logged.gameId, tap({ venueName: "", fill: true }), NOW)).ok).toBe(true);
+    const [row] = await listLatestGames(db, alex, rivalryId, "8-ball", null);
+    expect(row).toMatchObject({ venueName: null, editedBy: "you" });
+  });
+
   it("20.6 changing the type clears a way of winning that doesn't fit, and moves the game between the two scores", async () => {
     const { alex, rivalryId } = await setup("Tap F");
     const logged = await logGame(db, alex, rivalryId, tap({ wonBy: "clean_black" }), NOW);

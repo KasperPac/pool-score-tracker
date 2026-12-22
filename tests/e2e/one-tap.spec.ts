@@ -156,6 +156,53 @@ test.describe("one-tap logging in a browser", () => {
     await expect(yourScore(page)).toHaveText("0");
   });
 
+  test("20.6 the switch and the score move to the new type at once, with the win in it, while the save is held", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "I won" }).click();
+    await expect(yourScore(page)).toHaveText("1");
+    await page.waitForLoadState("networkidle");
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/rivalries/*/games/*", async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      await held;
+      await route.continue();
+    });
+    const details = page.locator("section.details");
+    await details.getByRole("button", { name: "9-ball" }).click();
+    await expect(page.locator(".switch a[aria-current=true]")).toHaveText("9-ball", { timeout: 300 });
+    await expect(yourScore(page)).toHaveText("1", { timeout: 300 });
+    release();
+    await expect(details).toContainText("Saved: 9-ball.");
+    await expect(yourScore(page)).toHaveText("1");
+  });
+
+  test("20.6 a failed type change puts the switch and the score back, with the existing message", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "I won" }).click();
+    await expect(yourScore(page)).toHaveText("1");
+    await page.waitForLoadState("networkidle");
+    await page.route("**/api/rivalries/*/games/*", (route) => (route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { error: "x" } }) : route.continue()));
+    const details = page.locator("section.details");
+    await details.getByRole("button", { name: "9-ball" }).click();
+    await expect(details).toContainText("Couldn’t save the game type.");
+    await expect(page.locator(".switch a[aria-current=true]")).toHaveText("8-ball");
+    await expect(details.getByRole("button", { name: "8-ball" })).toHaveAttribute("aria-pressed", "true");
+    await expect(yourScore(page)).toHaveText("1");
+  });
+
+  test("20.5 F7: a pub typed in the details shows as the chosen chip once the list has refreshed", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "I won" }).click();
+    const details = page.locator("section.details");
+    await details.getByRole("button", { name: "+ New venue" }).click();
+    await details.getByLabel("New venue").fill("The Royal");
+    await details.getByRole("button", { name: "Add" }).click();
+    await expect(details).toContainText("Saved: 8-ball at The Royal.");
+    await expect(details.getByRole("button", { name: "The Royal" })).toHaveAttribute("aria-pressed", "true");
+    await expect(details.getByRole("button", { name: "The Royal" })).toHaveCount(1);
+  });
+
   test("20.4 Done with nothing chosen leaves the game counted", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "I won" }).click();
