@@ -443,7 +443,7 @@ test.describe("PST-1c in a browser", () => {
     await opener.click();
     const dialog = page.getByRole("alertdialog", { name: "Reset to 0–0?" });
     await expect(dialog).toContainText("Eden QA");
-    await expect(dialog).toContainText("All 1 8-ball game (1–0)");
+    await expect(dialog).toContainText("The one 8-ball game (1–0)");
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -461,11 +461,23 @@ test.describe("PST-1c in a browser", () => {
     await page.getByRole("button", { name: /Delete rivalry/ }).click();
     const dialog = page.getByRole("alertdialog", { name: "Delete this rivalry?" });
     await expect(dialog).toContainText("You v Eden QA");
-    await expect(dialog).toContainText("The 8-ball score, 1–0, and its 1 game");
+    await expect(dialog).toContainText("The 8-ball score, 1–0, and its one game");
     await expect(dialog).toContainText("After that it can’t be brought back.");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
     expect(await text(p.e, "/rivalries")).toContain(`/rivalries/${p.id}`);
+    await p.e.dispose();
+  });
+
+  test("21.13 delete › a typed score with no games names no game count", async ({ page, playwright, baseURL }) => {
+    const p = await pair(page.context().request, playwright, baseURL);
+    await typed(p.a, p.id, { gameType: "9-ball", you: 3, rival: 2 });
+    await page.goto(`/rivalries/${p.id}?type=9-ball`);
+    await page.getByRole("button", { name: /Delete rivalry/ }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Delete this rivalry?" });
+    await expect(dialog).toContainText("The 9-ball score, 3–2");
+    await expect(dialog).not.toContainText("0 games");
+    await expect(dialog).not.toContainText("its one game");
     await p.e.dispose();
   });
 
