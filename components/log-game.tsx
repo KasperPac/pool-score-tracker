@@ -366,6 +366,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   /** The type change the last failed save was for, so "Try again" asks for it again. */
   const failedType = useRef<{ type: GameType; wonBy: WonBy | null } | null>(null);
   const playedOnOf = useRef(new Map<string, string>());
+  const gameIdOf = useRef(new Map<string, string>());
   // Details and Undo for one game go one after another, so a choice never reaches the server before the game does.
   const chain = useRef<Promise<void>>(Promise.resolve());
   const rivalSeat: 1 | 2 = viewerSeat === 1 ? 2 : 1;
@@ -383,6 +384,15 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   const addToScore = (game: Current, playedOn: string) =>
     setAdded((list) => [...list.filter((entry) => entry.key !== game.key), { key: game.key, gameId: null, playedOn, gameType: game.type, winner: game.winner, venueId: game.venueId, venueName: game.venueName, wonBy: game.wonBy }]);
   const removeFromScore = (key: string) => setAdded((list) => list.filter((entry) => entry.key !== key));
+  /**
+   * The page's refresh drops a saved game from the overlay once the server's numbers for its type hold it, so a type change
+   * after that puts it back, counted into the new type until that type's own server data has it (the overlay counts it once).
+   */
+  const moveScore = (game: Current, playedOn: string) =>
+    setAdded((list) => {
+      const entry: PendingGame = { key: game.key, gameId: gameIdOf.current.get(game.key) ?? null, playedOn, gameType: game.type, winner: game.winner, venueId: game.venueId, venueName: game.venueName, wonBy: game.wonBy };
+      return list.some((item) => item.key === game.key) ? list.map((item) => (item.key === game.key ? { ...item, ...entry, gameId: item.gameId ?? entry.gameId } : item)) : [...list, entry];
+    });
   const updateScore = (key: string, patch: Partial<PendingGame>) => setAdded((list) => list.map((entry) => (entry.key === key ? { ...entry, ...patch } : entry)));
 
   /** Sends the game; the same key every time, so a retry after a lost answer never counts it twice. */
@@ -395,6 +405,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
         patchCurrent(game.key, { failure: result.ok ? "server" : result.reason });
         return null;
       }
+      gameIdOf.current.set(game.key, result.gameId);
       updateScore(game.key, { gameId: result.gameId });
       if (undone.current.has(game.key)) {
         await deleteGameRequest(rivalryId, result.gameId);
@@ -462,13 +473,13 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     const next = { ...game, ...patch, touched: true, pending: game.pending + 1 };
     set(next);
     // The switch and the score move to the new type at once, with the game in it; a failed save puts both back (below).
-    updateScore(game.key, { venueId: next.venueId, venueName: next.venueName, wonBy: next.wonBy, gameType: next.type });
+    const playedOn = playedOnOf.current.get(game.key) ?? localDay();
+    moveScore(next, playedOn);
     if (patch.type && patch.type !== game.type) {
       setShownType(patch.type);
       router.replace(`/rivalries/${rivalryId}${patch.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
     }
     failedDetail.current = which;
-    const playedOn = playedOnOf.current.get(game.key) ?? localDay();
     chain.current = chain.current.then(async () => {
       const gameId = await saves.current.get(game.key);
       const ok = gameId && !undone.current.has(game.key) ? await saveDetails(game.key, gameId, latest.current?.key === game.key ? latest.current : next, playedOn) : false;

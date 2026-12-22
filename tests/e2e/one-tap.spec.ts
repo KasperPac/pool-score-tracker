@@ -177,6 +177,20 @@ test.describe("one-tap logging in a browser", () => {
     await expect(yourScore(page)).toHaveText("1");
   });
 
+  test("20.6 F2: a type change after the page has refreshed still counts the win in the new type", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "I won" }).click();
+    await expect(yourScore(page)).toHaveText("1");
+    await page.waitForLoadState("networkidle");
+    const details = page.locator("section.details");
+    await details.getByRole("button", { name: "9-ball" }).click();
+    await expect(page.locator(".switch a[aria-current=true]")).toHaveText("9-ball", { timeout: 300 });
+    await expect(yourScore(page)).toHaveText("1", { timeout: 300 });
+    await expect(details).toContainText("Saved: 9-ball.");
+    await page.waitForLoadState("networkidle");
+    await expect(yourScore(page)).toHaveText("1");
+  });
+
   test("20.6 a failed type change puts the switch and the score back, with the existing message", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "I won" }).click();
