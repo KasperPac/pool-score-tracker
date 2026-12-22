@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { createPortal } from "react-dom";
 import { dayLabel, localDay } from "@/lib/dates";
 import { GAME_TYPES, isGameType, summarySentence, wonByChoices, wonByListLabel, type GameType, type WonBy } from "@/lib/game-options";
-import { NOT_COUNTED, NOT_DELETED, NOT_SAVED, deleteGameRequest, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
+import { DETAIL_NOT_SAVED, NOT_COUNTED, NOT_DELETED, NOT_SAVED, deleteGameRequest, editGameRequest, saveGame, type FailureReason } from "@/lib/save-game";
 import { cleanVenueName, matchVenue } from "@/lib/venues";
 import { useAddedStore, type PendingGame } from "./added-games";
 import { NoticeIcon } from "./notice-icon";
@@ -328,7 +328,11 @@ interface Current {
   failure: FailureReason | null;
   /** Which detail the last background save could not store. */
   detailFailed: "game type" | "pub" | "how it was won" | null;
+  /** Why that detail was not stored. */
+  detailReason: FailureReason | null;
   detailSaving: boolean;
+  /** Details chosen whose save has not returned yet: the line says "Saving…" until it is 0. */
+  pending: number;
 }
 
 const DOUBLE_TAP_MS = 1000;
@@ -405,7 +409,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   }
 
   async function saveDetails(key: string, gameId: string, game: Current, playedOn: string): Promise<boolean> {
-    patchCurrent(key, { detailSaving: true, detailFailed: null });
+    patchCurrent(key, { detailSaving: true, detailFailed: null, detailReason: null });
     const result = await editGameRequest(rivalryId, gameId, {
       winner: game.winner,
       gameType: game.type,
@@ -416,7 +420,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
       fill: true,
     });
     if (!result.ok) {
-      patchCurrent(key, { detailSaving: false, detailFailed: failedDetail.current });
+      patchCurrent(key, { detailSaving: false, detailFailed: failedDetail.current, detailReason: result.reason });
       return false;
     }
     patchCurrent(key, { detailSaving: false, detailFailed: null });
@@ -429,7 +433,7 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
     if (lastTap.current && lastTap.current.winner === winner && now - lastTap.current.at < DOUBLE_TAP_MS) return;
     lastTap.current = { winner, at: now };
     lastWinner.current = winner;
-    const game: Current = { key: crypto.randomUUID(), winner, type: gameType, venueId: null, venueName: null, wonBy: null, touched: false, failure: null, detailFailed: null, detailSaving: false };
+    const game: Current = { key: crypto.randomUUID(), winner, type: gameType, venueId: null, venueName: null, wonBy: null, touched: false, failure: null, detailFailed: null, detailReason: null, detailSaving: false, pending: 0 };
     const playedOn = localDay();
     playedOnOf.current.set(game.key, playedOn);
     set(game);
@@ -452,22 +456,27 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
   function choose(patch: Partial<Pick<Current, "type" | "venueId" | "venueName" | "wonBy">>, which: NonNullable<Current["detailFailed"]>) {
     const game = latest.current;
     if (!game || game.failure) return;
-    const next = { ...game, ...patch, touched: true };
+    const next = { ...game, ...patch, touched: true, pending: game.pending + 1 };
     set(next);
-    updateScore(game.key, { gameType: next.type, venueId: next.venueId, venueName: next.venueName, wonBy: next.wonBy });
+    // The score on screen stays on the type the page shows until the page has moved (see the effect below), so the win never drops out of view.
+    updateScore(game.key, { venueId: next.venueId, venueName: next.venueName, wonBy: next.wonBy, ...(next.type === gameType ? { gameType: next.type } : {}) });
+    if (patch.type && patch.type !== gameType) router.replace(`/rivalries/${rivalryId}${patch.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
     failedDetail.current = which;
     const playedOn = playedOnOf.current.get(game.key) ?? localDay();
     chain.current = chain.current.then(async () => {
       const gameId = await saves.current.get(game.key);
-      if (!gameId || undone.current.has(game.key)) return;
-      const ok = await saveDetails(game.key, gameId, latest.current?.key === game.key ? latest.current : next, playedOn);
-      if (ok) {
-        refresh();
-        // The switch follows the game's type: the address updates and the score shown is the one that counts it.
-        if (which === "game type" && latest.current?.key === game.key) router.replace(`/rivalries/${rivalryId}${next.type === "9-ball" ? "?type=9-ball" : ""}`, { scroll: false });
-      }
+      const ok = gameId && !undone.current.has(game.key) ? await saveDetails(game.key, gameId, latest.current?.key === game.key ? latest.current : next, playedOn) : false;
+      if (latest.current?.key === game.key) patchCurrent(game.key, { pending: Math.max(0, latest.current.pending - 1) });
+      if (ok) refresh();
     });
   }
+
+  // The switch moves first and the score follows: once the page shows the game's type, the overlay counts the game there.
+  useEffect(() => {
+    const game = latest.current;
+    if (game && game.type === gameType) updateScore(game.key, { gameType });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameType]);
 
   function retryDetail() {
     const game = latest.current;
@@ -550,12 +559,12 @@ export function LogGame({ rivalryId, rivalName, viewerSeat, gameType, venues }: 
               <p aria-live="polite">
                 {current.detailFailed && !current.detailSaving ? (
                   <>
-                    {`Couldn’t save ${detailWords[current.detailFailed]}. Check your connection. `}
+                    {`Couldn’t save ${detailWords[current.detailFailed]}. ${DETAIL_NOT_SAVED[current.detailReason ?? "server"]} `}
                     <button type="button" className="link inline" onClick={retryDetail}>
                       Try again
                     </button>
                   </>
-                ) : current.detailSaving ? (
+                ) : current.detailSaving || current.pending > 0 ? (
                   "Saving…"
                 ) : current.touched ? (
                   savedLine(current, chosenVenueName)

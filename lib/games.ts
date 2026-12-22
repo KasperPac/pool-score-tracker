@@ -234,7 +234,7 @@ export async function logGame(db: Db, viewerId: string, rivalryId: string, input
 
 /**
  * Changes a game's winner, venue, type, "won by" and date, for either player of the rivalry. The game then shows
- * "edited by" the viewer, but only when something really changed. A game that is deleted, or not in this rivalry, is not found.
+ * "edited by" the viewer, but only when something really changed. `fill` (details of a just-logged game) skips the mark only for a game the viewer logged, with winner and date unchanged, and only filling an empty pub or way of winning. A game that is deleted, or not in this rivalry, is not found.
  */
 export async function editGame(db: Db, viewerId: string, rivalryId: string, gameId: string, input: NewGame, now: Date = new Date()): Promise<EditGameResult> {
   if (!isUuid(gameId)) return { ok: false, problem: "not-found" };
@@ -249,8 +249,8 @@ export async function editGame(db: Db, viewerId: string, rivalryId: string, game
   const { rows } = await db.query<{ id: string }>(
     `update games g
         set played_on = $4::date, game_type = $5, winner_seat = n.seat, venue_id = $7::uuid, won_by = $8::text,
-            edited_by = case when $9::boolean = false and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then $1::uuid else g.edited_by end,
-            edited_at = case when $9::boolean = false and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then now() else g.edited_at end
+            edited_by = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id = $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then $1::uuid else g.edited_by end,
+            edited_at = case when not ($9::boolean and g.created_by = $1 and g.played_on = $4::date and g.winner_seat = n.seat and (g.venue_id is null or g.venue_id = $7::uuid) and (g.won_by is null or g.won_by is not distinct from $8::text or g.game_type <> $5)) and (g.played_on, g.game_type, g.winner_seat, g.venue_id, g.won_by) is distinct from ($4::date, $5, n.seat, $7::uuid, $8::text) then now() else g.edited_at end
        from (select r.id, (case when ($6 = 'me') = (r.player_1_id = $1) then 1 else 2 end)::smallint as seat
                from rivalries r where r.id = $2 and (r.player_1_id = $1 or r.player_2_id = $1)) n
       where g.id = $3 and g.rivalry_id = n.id and g.deleted_at is null

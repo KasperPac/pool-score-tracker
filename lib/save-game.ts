@@ -39,6 +39,15 @@ export const NOT_COUNTED: Record<FailureReason, { bold: string; rest: (who: stri
   server: { bold: "Not saved.", rest: (who) => `Something went wrong on our side. ${who} isn’t counted. Try again in a moment.` },
 };
 
+/** Why a detail (pub, type, way of winning) could not be saved after the game was; the game itself stays counted. */
+export const DETAIL_NOT_SAVED: Record<FailureReason, string> = {
+  offline: "Check your connection and try again.",
+  slow: "We didn’t get an answer in time. Try again in a moment.",
+  "signed-out": "You’ve been signed out. Sign in again.",
+  gone: "This game no longer exists.",
+  server: "Something went wrong on our side. Try again in a moment.",
+};
+
 /** The plain words shown when a delete fails. */
 export const NOT_DELETED: Record<FailureReason, { bold: string; rest: string }> = {
   offline: { bold: "Not deleted.", rest: "Check your connection and try again." },

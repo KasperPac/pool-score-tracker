@@ -55,4 +55,25 @@ test.describe("access", () => {
     expect((await (await request.get("/rivalries")).text())).toContain("You v Blair QA");
     await casey.dispose();
   });
+
+  test("20.14 a non-member can't add, fill in or delete a one-tap game", async ({ request, playwright, baseURL }) => {
+    const alexEmail = uniqueEmail("alex");
+    await signUp(request, "Alex QA", alexEmail);
+    const rivalry = await createRivalry(alexEmail, "Blair QA", "The Royal");
+    const today = new Date().toISOString().slice(0, 10);
+    const logged = await request.post(`/api/rivalries/${rivalry}/games`, { data: { winner: "me", gameType: "8-ball", playedOn: today } });
+    expect(logged.status()).toBe(201);
+    const gameId = ((await logged.json()) as { gameId: string }).gameId;
+
+    const casey = await playwright.request.newContext({ baseURL });
+    await signUp(casey, "Casey QA", uniqueEmail("casey"));
+    expect((await casey.post(`/api/rivalries/${rivalry}/games`, { data: { winner: "me", gameType: "8-ball", playedOn: today } })).status()).toBe(404);
+    const fill = await casey.patch(`/api/rivalries/${rivalry}/games/${gameId}`, { data: { winner: "rival", gameType: "8-ball", venueName: "Kings Cue", playedOn: today, fill: true } });
+    expect(fill.status()).toBe(404);
+    expect((await casey.delete(`/api/rivalries/${rivalry}/games/${gameId}`)).status()).toBe(404);
+    const html = await (await request.get(`/rivalries/${rivalry}`)).text();
+    expect(html).toContain("You lead by 1 after 1 game");
+    expect(html).not.toContain("Kings Cue");
+    await casey.dispose();
+  });
 });

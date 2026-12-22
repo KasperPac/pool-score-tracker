@@ -3,6 +3,7 @@ import type { Db } from "../../lib/db.ts";
 import { deleteGame, editGame, lastGameType, listLatestGames, listVenues, logGame, undoDeleteGame } from "../../lib/games.ts";
 import { startRivalry } from "../../lib/rivalries.ts";
 import { getBreakdown } from "../../lib/scores.ts";
+import { joinByInvite } from "../../lib/rivalries.ts";
 import { addPlayer } from "../helpers/pglite.ts";
 
 // PST-1b (KAS-1724): one tap logs a game with only a winner, a type and a day; pub and "won by" are filled in afterwards, or never.
@@ -94,6 +95,29 @@ describe("T2/T3 details filled in afterwards", () => {
     const b = await getBreakdown(db, alex, rivalryId, "8-ball");
     expect(b.venueNone).toEqual({ you: 0, rival: 0 });
     expect(b.wonBy.find((way) => way.code === "clean_black")).toMatchObject({ you: 1 });
+  });
+
+  it("20.14 fill:true from the other player, or on a changed winner or date, is still marked edited", async () => {
+    const alex = await addPlayer(db, "Tap Fa");
+    const { rivalryId, token } = (await startRivalry(db, alex, "Eden"))!;
+    const eden = await addPlayer(db, "Tap Fb");
+    await joinByInvite(db, eden, token);
+    const logged = await logGame(db, alex, rivalryId, tap(), NOW);
+    if (!logged.ok) throw new Error("not logged");
+    const shown = async () => (await listLatestGames(db, alex, rivalryId, "8-ball", null))[0];
+    // the other player, flipping the winner with fill:true: marked
+    expect((await editGame(db, eden, rivalryId, logged.gameId, { winner: "me", gameType: "8-ball", playedOn: DAY, venueName: "The Royal", fill: true }, NOW)).ok).toBe(true);
+    expect((await shown()).editedBy).not.toBeNull();
+  });
+
+  it("20.14 the creator's fill with a changed winner is marked edited; filling an empty pub is not", async () => {
+    const { alex, rivalryId } = await setup("Tap Fc");
+    const logged = await logGame(db, alex, rivalryId, tap(), NOW);
+    if (!logged.ok) throw new Error("not logged");
+    expect((await editGame(db, alex, rivalryId, logged.gameId, tap({ venueName: "The Royal", fill: true }), NOW)).ok).toBe(true);
+    expect((await listLatestGames(db, alex, rivalryId, "8-ball", null))[0].editedBy).toBeNull();
+    expect((await editGame(db, alex, rivalryId, logged.gameId, tap({ winner: "rival", venueName: "The Royal", fill: true }), NOW)).ok).toBe(true);
+    expect((await listLatestGames(db, alex, rivalryId, "8-ball", null))[0].editedBy).toBe("you");
   });
 
   it("20.6 changing the type clears a way of winning that doesn't fit, and moves the game between the two scores", async () => {
