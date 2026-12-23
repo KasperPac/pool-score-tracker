@@ -44,6 +44,15 @@ There is none. Sign-up needs no email to be sent or opened: the new player is si
 
 Either player can type a game type's score ("Edit score"), reset the rivalry to 0–0, or delete it, from the rivalry page, each with the saved bar's Undo (8 seconds). Nothing is removed until it is certain: a typed score is an adjustment kept beside the games, a reset marks the games deleted, a delete marks the rivalry deleted, and Undo reverses exactly that change (`db/migrations/0004_revise_reset_delete.sql`, `lib/rivalry-changes.ts`). The open rivalry page asks `/api/rivalries/<id>/activity` every 3 seconds while it is showing (`components/rivalry-watch.tsx`), so the other player sees a typed score or reset, or the "deleted" panel, within 5 seconds. A save that comes back "not found" asks at once.
 
+## Nights, streaks, rounds, badges, house rules, who broke and notes (PST-2 part 1, server side)
+
+Only three things are saved (`db/migrations/0005_nights_and_rules.sql`, which only adds): house rules (`house_rules`, one row per rivalry once a player saves something), and on each game who broke, break-and-dish (only when the breaker won) and a note of up to 280 characters with who last changed it. Everything else is worked out from the games each time (`lib/standings.ts`): nights (a date and a pub; no pub is "Pub not recorded"), the nights tally, current and longest streaks, Last 10, badges (3, 5, 10 in a row; 10, 25, 50, 100 wins; each game type on its own, dated by the game that earned it), the break figures and rounds bought. Because nothing is stored as an event, edits, deletes, date and pub changes, a reset and every Undo give the right figures at once, and a badge goes with the games that earned it. Typed-in points are never games, so they are in none of these; `countedFromLoggedGames` says when a typed-in amount exists.
+
+- **Rounds** count both game types together. "After each game": the loser of each game buys one. "After each night": a night is a date and a pub across 8-ball and 9-ball; its loser buys one and a drawn night gives none. Turning the tally off keeps the rule it had, and turning it back on restores it ("after each game" if it was never changed). A rivalry with no saved rules shows "No house rules yet" and the default rounds rule together.
+- **House rules** survive a reset (they belong to the rivalry, not to the score). A save that changes nothing leaves "Changed by" alone, so a repeated request never applies twice.
+- **Requests:** `GET /api/rivalries/<id>/standings`, `GET` and `PUT /api/rivalries/<id>/house-rules`; the existing game `POST` and `PATCH` take optional `brokeBy` ("me" or "rival"), `breakAndDish` and `note`, and the `POST` answer lists the `badges` the game earned. Anything over a limit, or break-and-dish for a breaker who lost, is refused with 400 and nothing changes. Everything answers "not found" for anyone who isn't one of the two players.
+- `docs/test-scripts/PST-2.md` is QA's PST-2 section, copied unchanged. Its steps 22.1 to 22.20, 22.27, 22.28 and 22.36 have tests in `tests/unit/pst2.test.ts` and `tests/e2e/pst2.spec.ts`; the screen steps come with the screens.
+
 ## Running it
 
 ```
