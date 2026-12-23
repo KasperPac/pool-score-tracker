@@ -26,6 +26,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     venueName: input.venueName,
     playedOn: input.playedOn,
     fill: input.fill,
+    brokeBy: input.brokeBy,
+    breakAndDish: input.breakAndDish,
+    note: input.note,
   });
   if (!result.ok) return json(result.problem === "not-found" ? 404 : 400, { error: result.problem });
   return json(200, { ok: true, gameId: result.gameId });

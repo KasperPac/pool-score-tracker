@@ -26,7 +26,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     venueName: input.venueName,
     playedOn: input.playedOn,
     saveKey: input.saveKey,
+    brokeBy: input.brokeBy,
+    breakAndDish: input.breakAndDish,
+    note: input.note,
   });
   if (!result.ok) return json(result.problem === "not-found" ? 404 : 400, { error: result.problem });
-  return json(201, { ok: true, gameId: result.gameId });
+  return json(201, { ok: true, gameId: result.gameId, badges: result.badges });
 }
